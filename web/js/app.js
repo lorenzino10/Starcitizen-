@@ -19,11 +19,12 @@ import { initAtlas } from './ui-atlas.js';
 import { initDestinations } from './ui-dest.js';
 import { initHome } from './ui-home.js';
 import { initControl } from './ui-control.js';
+import { initFlight } from './ui-flight.js';
 import { HomeState } from './home/state.js';
 import { RESET_GROUPS, NEVER_TOUCHED, applyReset, undoReset, lastUndo } from './home/reset.js';
 
-const VERSION = '3.4.0-web';
-const CACHE_NAME = 'navcom-v3.4.0'; // deve coincidere con CACHE in sw.js
+const VERSION = '4.0.0-web';
+const CACHE_NAME = 'navcom-v4.0.0'; // deve coincidere con CACHE in sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = { [STATUS.VERIFIED]: '🟢', [STATUS.DATA]: '🔵', [STATUS.THEORETICAL]: '🟠' };
@@ -49,6 +50,7 @@ let home = null;
 let homeState = null;
 let control = null;
 let logisticsApi = null;
+let flight = null;
 
 // ---------------------------------------------------------------- utilita'
 function parseNum(s) {
@@ -581,7 +583,7 @@ function bind() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('explore') && !document.querySelector('dialog[open]')) setExplore(false); });
   globalThis.addEventListener('hashchange', () => { if (/^#esplora/i.test(location.hash)) setExplore(true); });
   $('layout-fold').onclick = () => setFold(!document.body.classList.contains('fold'));
-  document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  document.querySelectorAll('.tabs button[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   $('system').value = system;
   $('system').onchange = () => switchSystem($('system').value);
   document.querySelectorAll('input[name="r-mode"]').forEach((el) => el.addEventListener('change', () => {
@@ -646,13 +648,23 @@ function bind() {
 }
 
 function showTab(name) {
-  document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x.dataset.tab === name));
+  document.querySelectorAll('.tabs button[data-tab]').forEach((x) => x.classList.toggle('active', x.dataset.tab === name));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${name}`));
   window.dispatchEvent(new Event('resize'));
   if (name === 'atlas') atlas?.refresh();
   if (name === 'dest') dest?.show();
   if (name === 'home') home?.show();
   if (name === 'control') control?.show();
+  if (name === 'flight') flight?.show();
+  // uno strumento avanzato aperto da un collegamento: mostra il menu completo
+  if (document.querySelector(`.tg-more [data-tab="${name}"]`)) setMore(true, false);
+}
+
+/** Menu semplice (PIANO DI VOLO, MAPPA, MISSIONI) o completo. Scelta ricordata in navcom.more. */
+function setMore(on, save = true) {
+  document.body.classList.toggle('more', on);
+  $('more-btn').textContent = on ? '✕ MENO STRUMENTI' : '☰ ALTRI STRUMENTI';
+  if (save) { try { localStorage.setItem('navcom.more', on ? '1' : '0'); } catch { /* */ } }
 }
 
 async function switchSystem(sys) {
@@ -754,6 +766,12 @@ async function main() {
       planTo: (pt) => planner.planToPoint(pt),
     });
   } catch (e) { console.error(e); $('mc-prov').innerHTML = `<p class="err">MISSION CONTROL non avviato: ${esc(e.message)}</p>`; }
+  try {
+    flight = initFlight({ $, esc, geo: () => atlas?.geo?.() ?? null, home: () => homeState });
+  } catch (e) { console.error(e); $('fl-steps').innerHTML = `<p class="err">PIANO DI VOLO non avviato: ${esc(e.message)}</p>`; }
+  let moreSaved = false; try { moreSaved = localStorage.getItem('navcom.more') === '1'; } catch { /* */ }
+  setMore(moreSaved, false);
+  $('more-btn').onclick = () => { const on = !document.body.classList.contains('more'); setMore(on); if (!on && document.querySelector('.tg-more button.active')) showTab('flight'); };
   if (exploreDefault()) setExplore(true, false);
   // la ricerca universale della PLANCIA usa l'archivio delle destinazioni: caricato subito, in background
   dest?.ensure().then(() => home?.refresh()).catch((e) => console.warn(e));

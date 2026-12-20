@@ -1,5 +1,18 @@
 # Registro delle modifiche
 
+## 4.0.0-web (2026-12-20): PIANO DI VOLO e menu semplice
+- **🧭 PIANO DI VOLO** è la nuova schermata di apertura. Scrivi i contratti accettati (merce, SCU totali, dove
+  consegnare, luoghi di ritiro) e NAVCOM ordina le tappe per fare meno strada: a ogni fermata dice dove andare
+  (distanza QT), cosa **caricare**, cosa **scaricare** e quanto è piena la stiva. Se la merce non entra tutta
+  (es. 1.130 SCU su una C2 da 696) il piano scarica a metà giro e poi riparte.
+- Il gioco mostra solo il totale del contratto: gli SCU dei singoli ritiri sono **stimati** (parti uguali, ≈).
+  Alla tappa scrivi quanti SCU hai caricato davvero e premi **✓ FATTO**: il resto del piano si ricalcola da lì.
+  **↶ ANNULLA ULTIMO FATTO** torna indietro (30 passi).
+- Cambio di sistema dai gateway, con il salto contato. Distanze in linea retta, ostacoli non controllati.
+- Esempio pronto: i 5 contratti Red Wind Linehaul del 20/12 (Carbon e Potassium per Ruin Station, Pyro).
+- **Menu semplice**: in vista solo PIANO DI VOLO, MAPPA, MISSIONI. Il resto sta in **☰ ALTRI STRUMENTI**
+  (scelta ricordata). PUNTI PERSONALI e ROTTE SALVATE tolti dal menu: i dati restano salvati e nel backup.
+
 ## 3.4.0-web (2026-11-26): ESPLORA e RESET SCELTE
 - **🔭 ESPLORA** (barra in alto): solo la mappa 3D a tutto schermo. Una ricerca ("Dove vuoi andare?") su
   pianeti, lune, stazioni, basi, POI e tuoi punti di tutti i sistemi; alla selezione la mappa vola sul luogo e si
