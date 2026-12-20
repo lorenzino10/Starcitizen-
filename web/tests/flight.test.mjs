@@ -85,3 +85,40 @@ test('formato distanze', () => {
   assert.equal(fmtDist(1.8e9), '1,8 Gm');
   assert.equal(fmtDist(250e3), '250 km');
 });
+
+// ---- 4.1.0: tempi (flight/timing.js). Corpo e drive SINTETICI.
+import { makeTimeModel, fmtDur } from '../js/flight/timing.js';
+import { driveProfile, stockDriveFor } from '../js/flight/drives.js';
+
+const DRIVE = { vmax: 1e8, ve: 0, a1: 0, a2: 0, spool: 10 }; // accelerazione istantanea: tempo = d/v
+const fakeGeo = (list, surfaceOf = {}) => ({ places: list, surface: (id) => (surfaceOf[id] ? { ok: true, body: surfaceOf[id] } : { ok: false }) });
+
+test('tempi: quantum = allineamento + spool + d/v, sosta per fermata, costo in secondi', () => {
+  const tm = makeTimeModel({ geo: fakeGeo(places), drive: DRIVE, alignS: 20, stopMin: 10 });
+  const l = tm.leg(places[0], places[1], 0); // 10 Gm
+  assert.equal(l.s, 20 + 10 + 100);
+  const r = planFlight({ start: 'HOME', cap: 696, contracts: [C('c1', 90, ['A', 'B'])], places, tm, t0: 0 });
+  assert.ok(r.byTime);
+  // tratte HOME-A 10 Gm, A-B 10 Gm, B-DEST 20 Gm = 130 + 130 + 230 s, piu' 3 soste da 600 s
+  assert.equal(r.seconds, 130 + 130 + 230 + 3 * 600);
+  assert.equal(r.steps[0].arrive, 130 * 1000);
+  assert.equal(r.steps[1].arrive, (130 + 600 + 130) * 1000);
+});
+
+test('tempi: un luogo a terra gira col pianeta, la distanza cambia con l\'orario', () => {
+  const body = { id: 'BODY', name: 'Hurston', system: 'stanton', pos: { x: 100 * G, y: 0, z: 0 } };
+  const city = { id: 'CITY', name: 'Lorville', system: 'stanton', pos: { x: 100 * G + 1e6, y: 0, z: 0 } };
+  const st = { id: 'ST', name: 'Stazione', system: 'stanton', pos: { x: 0, y: 0, z: 0 } };
+  const tm = makeTimeModel({ geo: fakeGeo([body, city, st], { CITY: body }), drive: DRIVE, surfaceMin: 4 });
+  assert.ok(tm.isSurface(city)); assert.ok(!tm.isSurface(st));
+  const ds = [0, 3, 6, 9].map((h) => tm.leg(st, city, Date.UTC(2026, 11, 20, h)).m);
+  assert.ok(Math.max(...ds) - Math.min(...ds) > 1e5, 'la posizione della città deve cambiare nel tempo');
+  assert.equal(tm.leg(st, city, 0).surfS, 120); // meta' di discesa+risalita all'arrivo
+});
+
+test('drive di serie della C2 dai file di gioco', () => {
+  assert.equal(stockDriveFor('Crusader C2 Hercules Starlifter'), 'just_s03_kama');
+  const k = driveProfile('just_s03_kama');
+  assert.equal(k.name, 'Kama'); assert.ok(k.vmax > 1e8 && k.a1 > 0 && k.spool > 0);
+  assert.equal(fmtDur(200), '3 min 20 s'); assert.equal(fmtDur(3900), '1 h 05 min');
+});

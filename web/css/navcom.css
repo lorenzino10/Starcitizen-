@@ -796,3 +796,11 @@ body:not(.more) .tabs .tg-more { display: none !important; }
 #fl-start-msg:empty, #fl-f-msg:empty { display: none; }
 body.fold .fl-tl { flex-wrap: nowrap; }
 body.fold .fl-tl input { flex: 1 1 auto; }
+.fl-timing { flex: 1 1 100%; }
+.fl-timing summary { cursor: pointer; color: var(--cyan); letter-spacing: .12em; font-size: .85rem; }
+.fl-timing summary small { color: var(--dim); letter-spacing: 0; margin-left: 8px; }
+.fl-tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 14px; margin-top: 8px; }
+.fl-tgrid label { color: var(--dim); font-size: .82rem; }
+.fl-righth .dim { font-size: .8rem; }
+.fl-righth #fl-now { margin-left: auto; } .fl-righth #fl-undo { margin-left: 0; }
+.fl-eta { display: block; color: var(--green); font-size: .88rem; margin-top: 2px; } .fl-eta b { color: #fff; }

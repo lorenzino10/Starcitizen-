@@ -53,6 +53,16 @@
     <label class="fl-tl fl-shipl">NAVE <input id="fl-ship" placeholder="nome nave"></label>
     <label class="fl-tl fl-capl">STIVA <input id="fl-cap" type="number" min="1" step="1"> SCU</label>
     <span id="fl-start-msg" class="err"></span>
+    <details class="fl-timing"><summary>⏱ TEMPI <small id="fl-tsum"></small></summary>
+      <div class="fl-tgrid">
+        <label>Drive quantico <select id="fl-drive"></select></label>
+        <label>Sosta per fermata (min) <input id="fl-stop" type="number" min="0" step="1"></label>
+        <label>Discesa + risalita da un pianeta (min) <input id="fl-surf" type="number" min="0" step="1"></label>
+        <label>Salto fra sistemi (min) <input id="fl-jump" type="number" min="0" step="1"></label>
+        <label>Allineamento prima del quantum (s) <input id="fl-align" type="number" min="0" step="1"></label>
+      </div>
+      <p class="hint">Il drive viene dai file di gioco (C2/M2/A2: Kama di serie). Sosta, discesa, salto e allineamento sono stime tue: cambiale con i tempi che fai davvero. Le città e le basi a terra girano col pianeta: la loro posizione è quella all'orario di arrivo.</p>
+    </details>
   </div>
   <datalist id="fl-places"></datalist>
   <div class="fl-cols">
@@ -75,10 +85,10 @@
       </form>
     </div>
     <div class="panel fl-right">
-      <div class="fl-righth"><h2>PIANO DI VOLO</h2><button class="small" id="fl-undo" hidden title="Torna indietro di un FATTO">↶ ANNULLA ULTIMO FATTO</button></div>
+      <div class="fl-righth"><h2>PIANO DI VOLO</h2><small id="fl-calc" class="dim"></small><button class="small" id="fl-now" title="Ricalcola con l'ora di adesso">↻ ricalcola adesso</button><button class="small" id="fl-undo" hidden title="Torna indietro di un FATTO">↶ ANNULLA ULTIMO FATTO</button></div>
       <div id="fl-sum"></div>
       <div id="fl-steps"></div>
-      <p class="hint fl-foot">Distanze in linea retta fra le posizioni dei file di gioco. Ostacoli (pianeti sulla rotta) non controllati: se il quantum non aggancia, usa un punto intermedio. Nessuna lettura del gioco: i dati li scrivi tu.</p>
+      <p class="hint fl-foot">Ordine delle tappe scelto sul tempo totale (quantum, salti, discese, soste). Distanze in linea retta fra le posizioni dei file di gioco. Ostacoli (pianeti sulla rotta) non controllati: se il quantum non aggancia, usa un punto intermedio. Nessuna lettura del gioco: i dati li scrivi tu.</p>
     </div>
   </div>
 </section>
