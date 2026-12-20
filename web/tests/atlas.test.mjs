@@ -409,7 +409,9 @@ test('25. regressione: moduli esistenti invariati e nuove funzioni additive', ()
   assert.doesNotMatch(ui, /pdb\.(put|delete|clear)/, 'l\'atlante legge i punti personali, non li modifica');
   assert.doesNotMatch(ui, /store\.(replaceLocations|addCustomPoint|delete)/, 'nessuna modifica alle posizioni importate');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  for (const t of ['plan', 'db', 'reverse', 'route', 'halo', 'points', 'saved', 'logistics', 'data']) assert.match(html, new RegExp(`data-tab="${t}"`));
+  for (const t of ['plan', 'db', 'reverse', 'route', 'halo', 'logistics', 'data']) assert.match(html, new RegExp(`data-tab="${t}"`));
+  // 4.0.0: PUNTI PERSONALI e ROTTE SALVATE tolti dal menu su richiesta di Lorenzo; le sezioni (e i dati) restano
+  for (const t of ['points', 'saved']) { assert.doesNotMatch(html, new RegExp(`data-tab="${t}"`)); assert.match(html, new RegExp(`id="tab-${t}"`)); }
   assert.equal(cleanTitle('<= UNINITIALIZED =>', {}, 'fallback'), 'fallback');
   assert.equal(cleanTitle('~mission(Rank) Hauler', { Rank: ['Rookie'] }), 'Rookie Hauler');
   const ships = buildShips([{ Name: 'Nave', ClassName: 'NAVE_A', Cargo: 64, CargoGrids: [{ SCU: 64, X: 2.5, Y: 5, Z: 2.5, MaxSize: { X: 2.5, Y: 5, Z: 2.5 } }] }, { Name: 'Nave', ClassName: 'NAVE_A_Display', Cargo: 64 }, { Name: 'Caccia', ClassName: 'C', Cargo: 0 }]);

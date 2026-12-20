@@ -1,0 +1,218 @@
+// PIANO DI VOLO: schermata principale di NAVCOM.
+// Inserisci i contratti accettati (merce, SCU, consegna, ritiri): NAVCOM ordina le tappe e a ogni
+// fermata dice dove andare, cosa caricare, cosa scaricare e quanto e' piena la stiva.
+import { planFlight, fmtDist } from './flight/route.js';
+import { loadFlight, saveFlight, popUndo, newId, markStepDone } from './flight/store.js';
+import { RED_WIND_2026_12_20 } from './flight/example.js';
+
+const KINDS = new Set(['station', 'gateway', 'city', 'outpost', 'poi', 'personal']);
+const SYS = { stanton: 'Stanton', pyro: 'Pyro', nyx: 'Nyx' };
+const n0 = (x) => Math.round(x).toLocaleString('it-IT');
+
+export function initFlight({ $, esc, geo, home }) {
+  let S = loadFlight();
+  let plan = null; let editing = null; let geoReady = false;
+  const G = () => geo();
+
+  const save = () => saveFlight(S);
+  const placeName = (id) => G()?.get(id)?.name ?? id;
+  const where = (id) => {
+    const g = G(); const p = g?.get(id); if (!p) return '';
+    const chain = g.path(id).filter((x) => x.kind !== 'star' && x.id !== id).map((x) => x.name);
+    return [SYS[p.system], ...chain].join(' · ');
+  };
+  const resolve = (name, sys = null) => {
+    const g = G(); const t = String(name ?? '').trim(); if (!g || !t) return null;
+    const r = g.resolve(t, sys); if (r?.place?.pos) return r.place;
+    const s = g.search(t, { system: sys, limit: 5 }).filter((p) => p.pos && KINDS.has(p.kind));
+    return s.length === 1 ? s[0] : null;
+  };
+  const label = (id) => S.contracts.find((c) => c.id === id)?.label ?? '?';
+
+  // ---------------------------------------------------------------- dati dei luoghi
+  function fillPlaces() {
+    const g = G(); if (!g) return false;
+    const seen = new Set();
+    const opts = g.places.filter((p) => p.pos && KINDS.has(p.kind)).sort((a, b) => a.name.localeCompare(b.name))
+      .filter((p) => (seen.has(p.name) ? false : seen.add(p.name)))
+      .map((p) => `<option value="${esc(p.name)}">${esc(SYS[p.system])}</option>`);
+    $('fl-places').innerHTML = opts.join('');
+    return true;
+  }
+  function waitGeo(tries = 0) {
+    if (fillPlaces()) { geoReady = true; render(); return; }
+    $('fl-steps').innerHTML = '<p class="hint">Carico i luoghi dai file di gioco…</p>';
+    if (tries < 120) setTimeout(() => waitGeo(tries + 1), 500);
+    else $('fl-steps').innerHTML = '<p class="err">Luoghi non disponibili: apri DATI e aggiorna, poi ricarica la pagina.</p>';
+  }
+
+  // ---------------------------------------------------------------- barra in alto
+  function renderTop() {
+    $('fl-start').value = S.start?.name ?? (S.start ? placeName(S.start.id) : '');
+    $('fl-ship').value = S.ship?.name ?? '';
+    $('fl-cap').value = S.ship?.cap ?? '';
+  }
+  $('fl-start').onchange = () => {
+    const v = $('fl-start').value.trim();
+    if (!v) { S.start = null; save(); render(); return; }
+    const p = resolve(v);
+    $('fl-start-msg').textContent = p ? '' : 'luogo non trovato: scegli dall\'elenco';
+    if (p && p.id === S.start?.id) return; // niente ridisegno inutile (il blur rimanda change)
+    if (p) { S.start = { id: p.id, name: p.name }; save(); render(); }
+  };
+  $('fl-here').onclick = () => {
+    const pos = home?.()?.position; const pl = pos?.place;
+    if (pl?.id && G()?.get(pl.id)) { S.start = { id: pl.id, name: pl.name }; save(); renderTop(); render(); }
+    else $('fl-start-msg').textContent = 'Nessuna posizione salvata: scrivi dove sei.';
+  };
+  $('fl-ship').onchange = () => { S.ship = { ...S.ship, name: $('fl-ship').value.trim() }; save(); };
+  $('fl-cap').onchange = () => { const v = +$('fl-cap').value; S.ship = { ...S.ship, cap: v > 0 ? v : null }; save(); render(); };
+
+  // ---------------------------------------------------------------- contratti
+  function renderContracts() {
+    const box = $('fl-contracts');
+    if (!S.contracts.length) {
+      box.innerHTML = `<div class="fl-empty"><p>Nessun contratto.</p><p class="hint">Premi <b>＋ CONTRATTO</b> e copia dal mobiGlas: merce, SCU, dove consegnare e i luoghi di ritiro.</p>
+        <button id="fl-example" class="small">Prova con i 5 contratti Red Wind del 20/12 (Pyro → Ruin Station)</button></div>`;
+      $('fl-example').onclick = loadExample;
+      return;
+    }
+    const pay = S.contracts.filter((c) => !c.done).reduce((n, c) => n + (+c.reward || 0), 0);
+    box.innerHTML = S.contracts.map((c) => {
+      const loaded = c.pickups.filter((p) => p.loaded != null).length; const deliv = c.pickups.filter((p) => p.delivered).length;
+      const state = c.done ? '<span class="ok">✓ CONSEGNATO</span>' : loaded ? `caricati ${loaded}/${c.pickups.length}` : `${c.pickups.length} ritiri`;
+      return `<div class="fl-card${c.done ? ' done' : ''}">
+        <div class="fl-card-h"><b>${esc(c.commodity)} ${n0(c.totalScu)} SCU</b> → ${esc(c.dest.name)}
+          <span class="fl-card-btn"><button class="small" data-edit="${esc(c.id)}" title="Modifica">✎</button><button class="small danger" data-del="${esc(c.id)}" title="Elimina">✕</button></span></div>
+        <div class="fl-card-s">${state}${deliv && !c.done ? ` · consegnati ${deliv}` : ''}${c.reward ? ` · ${n0(c.reward)} aUEC` : ''}</div>
+        <div class="fl-card-p">${c.pickups.map((p) => `<span class="${p.delivered ? 'ok' : p.loaded != null ? 'fl-in' : ''}">${esc(p.name)}${p.scu ? ` (${n0(p.scu)})` : ''}</span>`).join(' · ')}</div>
+      </div>`;
+    }).join('') + (pay ? `<p class="fl-pay">Paga in corso: <b>${n0(pay)} aUEC</b></p>` : '')
+      + '<p><button class="small danger" id="fl-clear">Svuota tutti i contratti</button></p>';
+    box.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => openForm(S.contracts.find((c) => c.id === b.dataset.edit)); });
+    box.querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => {
+      const c = S.contracts.find((x) => x.id === b.dataset.del);
+      if (!confirm(`Eliminare il contratto ${c.commodity} ${c.totalScu} SCU?`)) return;
+      S.contracts = S.contracts.filter((x) => x.id !== c.id); save(); render();
+    }; });
+    $('fl-clear').onclick = () => { if (confirm('Eliminare TUTTI i contratti del piano di volo?')) { S.contracts = []; S.history = []; save(); render(); } };
+  }
+
+  function loadExample() {
+    if (!geoReady) return;
+    const add = [];
+    for (const c of RED_WIND_2026_12_20) {
+      const d = resolve(c.dest, 'pyro');
+      const pk = c.pickups.map((n) => resolve(n, 'pyro'));
+      if (!d || pk.some((x) => !x)) { alert(`Esempio: luogo non trovato nei dati (${c.label}).`); return; }
+      add.push({ id: newId(), label: c.label, commodity: c.commodity, totalScu: c.totalScu, reward: c.reward, dest: { id: d.id, name: d.name }, pickups: pk.map((p) => ({ id: p.id, name: p.name, scu: null })) });
+    }
+    S.contracts = add; save(); render();
+  }
+
+  // ---------------------------------------------------------------- modulo contratto
+  const pickRow = (p = {}) => `<div class="fl-pick"><input class="fl-pk-name" list="fl-places" placeholder="es. Checkmate" value="${esc(p.name ?? '')}">
+    <input class="fl-pk-scu" type="number" min="0" step="1" placeholder="SCU ?" value="${p.scu ?? ''}" title="Facoltativo: il gioco di solito mostra solo il totale">
+    <button type="button" class="small" data-rm title="Togli">✕</button></div>`;
+  function bindPickRows() { $('fl-picks').querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => b.parentElement.remove(); }); }
+  function openForm(c = null) {
+    editing = c?.id ?? null;
+    $('fl-form').hidden = false; $('fl-add').hidden = true;
+    $('fl-f-title').textContent = c ? 'MODIFICA CONTRATTO' : 'NUOVO CONTRATTO';
+    $('fl-f-com').value = c?.commodity ?? ''; $('fl-f-scu').value = c?.totalScu ?? ''; $('fl-f-pay').value = c?.reward ?? '';
+    $('fl-f-dest').value = c?.dest?.name ?? '';
+    $('fl-picks').innerHTML = (c?.pickups?.length ? c.pickups : [{}, {}]).map(pickRow).join(''); bindPickRows();
+    $('fl-f-msg').textContent = '';
+    $('fl-f-com').focus();
+  }
+  function closeForm() { $('fl-form').hidden = true; $('fl-add').hidden = false; editing = null; }
+  $('fl-add').onclick = () => openForm();
+  $('fl-f-cancel').onclick = closeForm;
+  $('fl-f-addpick').onclick = () => { $('fl-picks').insertAdjacentHTML('beforeend', pickRow()); bindPickRows(); $('fl-picks').lastElementChild.querySelector('input').focus(); };
+  $('fl-form').onsubmit = (e) => {
+    e.preventDefault();
+    const err = (t) => { $('fl-f-msg').textContent = t; };
+    const commodity = $('fl-f-com').value.trim(); const total = +$('fl-f-scu').value;
+    if (!commodity) return err('Scrivi la merce (es. Carbon).');
+    if (!(total > 0)) return err('Scrivi gli SCU totali del contratto.');
+    const d = resolve($('fl-f-dest').value);
+    if (!d) return err('Luogo di consegna non trovato: sceglilo dall\'elenco.');
+    const rows = [...$('fl-picks').querySelectorAll('.fl-pick')].map((r) => ({ name: r.querySelector('.fl-pk-name').value.trim(), scu: r.querySelector('.fl-pk-scu').value })).filter((r) => r.name);
+    if (!rows.length) return err('Aggiungi almeno un luogo di ritiro.');
+    const pickups = [];
+    for (const r of rows) {
+      const p = resolve(r.name, d.system);
+      if (!p) return err(`Ritiro "${r.name}" non trovato: sceglilo dall'elenco.`);
+      const scu = r.scu === '' ? null : +r.scu;
+      pickups.push({ id: p.id, name: p.name, scu: scu > 0 ? scu : null });
+    }
+    const known = pickups.reduce((n, p) => n + (p.scu ?? 0), 0);
+    if (known > total) return err(`Gli SCU dei ritiri (${known}) superano il totale (${total}).`);
+    const old = S.contracts.find((c) => c.id === editing);
+    const c = { id: editing ?? newId(), label: `${commodity} ${total}`, commodity, totalScu: total, reward: +$('fl-f-pay').value || null, dest: { id: d.id, name: d.name }, pickups };
+    if (old) { // conserva lo stato dei ritiri rimasti uguali
+      for (const p of c.pickups) { const o = old.pickups.find((x) => x.id === p.id); if (o) { p.loaded = o.loaded; p.delivered = o.delivered; } }
+      S.contracts = S.contracts.map((x) => (x.id === editing ? c : x));
+    } else S.contracts.push(c);
+    save(); closeForm(); render();
+  };
+
+  // ---------------------------------------------------------------- piano
+  function renderPlan() {
+    const out = $('fl-steps'); const sum = $('fl-sum');
+    const active = S.contracts.filter((c) => !c.done);
+    if (!geoReady) return;
+    if (!active.length) {
+      sum.innerHTML = '';
+      out.innerHTML = S.contracts.length ? '<p class="fl-big ok">✓ Tutto consegnato. Bel lavoro.</p>' : '<p class="hint">Aggiungi i contratti a sinistra: qui compare l\'elenco delle tappe.</p>';
+      $('fl-undo').hidden = !S.history.length; return;
+    }
+    plan = planFlight({ start: S.start?.id ?? null, cap: S.ship?.cap, contracts: active, places: G().places });
+    $('fl-undo').hidden = !S.history.length;
+    if (plan.error) { sum.innerHTML = ''; out.innerHTML = `<p class="err">${esc(plan.error)}</p>`; return; }
+    const dests = [...new Set(plan.steps.filter((s) => s.unload.length).map((s) => placeName(s.place)))];
+    const pct = Math.round((plan.maxHold / plan.cap) * 100);
+    sum.innerHTML = `<div class="fl-sumrow">
+        <span><b>${plan.steps.length}</b> tappe</span><span><b>${fmtDist(plan.meters)}</b> in quantum</span>
+        ${plan.jumps ? `<span><b>${plan.jumps}</b> salti</span>` : ''}
+        <span><b>${plan.deliveries}</b> ${plan.deliveries === 1 ? 'consegna' : 'consegne'} a ${esc(dests.join(', '))}</span>
+        <span><b>${n0(plan.totalScu)}</b> SCU da muovere</span><span>stiva max <b>${n0(plan.maxHold)}/${n0(plan.cap)}</b> (${pct}%)</span></div>
+      ${plan.totalScu > plan.cap ? `<p class="fl-note">La merce (${n0(plan.totalScu)} SCU) non entra tutta nella stiva (${n0(plan.cap)}): il piano scarica a metà giro.</p>` : ''}
+      ${plan.estimated ? '<p class="fl-note">Il gioco mostra solo il totale del contratto: gli SCU di ogni ritiro sono <b>stimati</b> (parti uguali, segno ≈). Quando carichi scrivi quelli veri e premi FATTO: il resto si ricalcola.</p>' : ''}
+      ${S.start ? '' : '<p class="fl-note">Scrivi <b>Parto da</b> in alto: senza partenza la prima tappa è solo l\'inizio del giro.</p>'}`;
+
+    out.innerHTML = plan.steps.map((s, i) => {
+      const first = i === 0;
+      const loads = s.load.map((x) => `<li><span class="fl-up">⬆ CARICA</span> <b>${esc(x.commodity)}</b>
+          ${first ? `<input class="fl-real" type="number" min="0" step="1" value="${x.scu}" data-k="${esc(`${x.contract}|${x.pickupIdx}`)}" title="SCU caricati davvero"> SCU` : `<b>${x.estimated ? '≈' : ''}${n0(x.scu)}</b> SCU`}
+          <small>(${esc(label(x.contract))}${x.partial ? ', solo una parte: si torna dopo' : ''})</small></li>`).join('');
+      // scarico: una riga sola con il totale e la somma per merce (i contratti si chiudono da soli nel terminale)
+      const byCom = new Map(); let est = false;
+      for (const x of s.unload) { byCom.set(x.commodity, (byCom.get(x.commodity) ?? 0) + x.scu); est ||= x.estimated; }
+      const totU = s.unload.reduce((n, x) => n + x.scu, 0);
+      const unl = s.unload.length ? `<li><span class="fl-down">⬇ SCARICA TUTTO</span> <b>${est ? '≈' : ''}${n0(totU)} SCU</b> <small>(${[...byCom].map(([c, v]) => `${esc(c)} ${est ? '≈' : ''}${n0(v)}`).join(' · ')} · ${new Set(s.unload.map((x) => x.contract)).size} contratti)</small></li>` : '';
+      const leg = s.leg && s.leg.m > 0 ? `QT ${fmtDist(s.leg.m)}${s.leg.jumps ? ` · ${s.leg.jumps} salto via ${esc(s.leg.via.filter((_, k) => k % 2 === 0).map((g) => g.name).join(', '))}` : ''}` : (S.start ? 'sei qui' : 'inizio');
+      const fill = Math.min(100, Math.round((s.holdAfter / plan.cap) * 100));
+      return `<div class="fl-step${first ? ' now' : ''}">
+        <div class="fl-num">${i + 1}</div>
+        <div class="fl-body">
+          <div class="fl-dest"><b>${esc(placeName(s.place))}</b> <span class="fl-where">${esc(where(s.place))}</span><span class="fl-leg">${leg}</span></div>
+          <ul class="fl-ops">${unl}${loads}</ul>
+          <div class="fl-hold"><div class="fl-bar"><i style="width:${fill}%"></i></div><span>stiva dopo: ${n0(s.holdAfter)}/${n0(plan.cap)} SCU</span></div>
+          ${first ? '<button class="primary fl-done" id="fl-done">✓ FATTO, PROSSIMA TAPPA</button>' : ''}
+        </div></div>`;
+    }).join('');
+    $('fl-done')?.addEventListener('click', () => {
+      const step = { ...plan.steps[0], placeName: placeName(plan.steps[0].place) };
+      const actual = new Map([...out.querySelectorAll('.fl-real')].map((el) => [el.dataset.k, el.value === '' ? 0 : +el.value]));
+      markStepDone(S, step, actual); save(); renderTop(); render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
+  $('fl-undo').onclick = () => { S = popUndo(S); save(); renderTop(); render(); };
+
+  function render() { renderContracts(); renderPlan(); }
+
+  renderTop(); renderContracts(); waitGeo();
+  return { show: () => { if (!geoReady) waitGeo(); else render(); } };
+}

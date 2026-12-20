@@ -12,40 +12,98 @@
 <body>
 <header class="topbar">
   <div class="brand"><span class="logo">◎</span> STAR CITIZEN <b>NAVCOM</b> <small id="version"></small></div>
-  <a class="sys" href="hercules/" style="text-decoration:none;color:var(--amber)" title="Programma separato: piano di carico per Crusader Hercules C2/M2/A2">▣ PIANO DI CARICO HERCULES</a>
-  <label class="sys" title="Sistema dei dati QT, del PIANIFICATORE e dell'ATLANTE. Segue la tua posizione (PLANCIA → DOVE SEI).">SISTEMA
+  <a class="sys adv" href="hercules/" style="text-decoration:none;color:var(--amber)" title="Programma separato: piano di carico per Crusader Hercules C2/M2/A2">▣ PIANO DI CARICO HERCULES</a>
+  <label class="sys adv" title="Sistema dei dati QT, del PIANIFICATORE e dell'ATLANTE. Segue la tua posizione (PLANCIA → DOVE SEI).">SISTEMA
     <select id="system"><option value="stanton">Stanton</option><option value="pyro">Pyro</option><option value="nyx">Nyx</option></select>
   </label>
   <button id="explore-btn" class="foldbtn exbtn" title="ESPLORA: solo la mappa 3D a tutto schermo. Cerchi un pianeta, una luna, una stazione o un punto e vedi cosa trovi: ora locale, temperatura, aria, gravità, pericoli, servizi. Niente missioni. Esc o ✕ per uscire.">🔭 ESPLORA</button>
-  <button id="reset-btn" class="foldbtn resetbtn" title="Riporta scelte, filtri e layout alle impostazioni di partenza. Chiede conferma, mostra cosa cambia e si può annullare. I tuoi dati non vengono toccati.">⟲ RESET SCELTE</button>
+  <button id="reset-btn" class="foldbtn resetbtn adv" title="Riporta scelte, filtri e layout alle impostazioni di partenza. Chiede conferma, mostra cosa cambia e si può annullare. I tuoi dati non vengono toccati.">⟲ RESET SCELTE</button>
   <button id="layout-fold" class="foldbtn" title="Layout per Honor Magic V5 aperto (schermo interno quasi quadrato, touch): mappa a tutto schermo, pannelli a scomparsa, pulsanti grandi. Premi di nuovo per tornare al layout da PC.">📱 HONOR V5</button>
   <div id="datastatus" class="datastatus">—</div>
 </header>
 
 <nav class="tabs" role="tablist">
-  <span class="tabgroup"><small>OPERAZIONI</small>
-    <button role="tab" data-tab="home" class="active">⌂ PLANCIA</button>
+  <span class="tabgroup tg-main">
+    <button role="tab" data-tab="flight" class="active">🧭 PIANO DI VOLO</button>
+    <button role="tab" data-tab="jobs">📋 MISSIONI</button>
+    <button role="tab" data-tab="mining">⛏ MINING</button>
+    <button role="tab" data-tab="atlas">🌌 MAPPA</button></span>
+  <span class="tabgroup tg-more"><small>ALTRO</small>
     <button role="tab" data-tab="control">📟 MISSION CONTROL</button>
-    <button role="tab" data-tab="atlas">🌌 ATLANTE</button>
-    <button role="tab" data-tab="logistics">📦 LOGISTICS</button></span>
-  <span class="tabgroup"><small>NAVIGAZIONE</small>
+    <button role="tab" data-tab="home">⌂ PLANCIA</button>
+    <button role="tab" data-tab="logistics">📦 LOGISTICS</button>
     <button role="tab" data-tab="plan">🛰 PIANIFICATORE</button>
     <button role="tab" data-tab="reverse">⌖ RICERCA INVERSA</button>
     <button role="tab" data-tab="route">🧭 DA STAZIONE</button>
-    <button role="tab" data-tab="halo">☄ AARON HALO</button></span>
-  <span class="tabgroup"><small>ARCHIVI</small>
+    <button role="tab" data-tab="halo">☄ AARON HALO</button>
     <button role="tab" data-tab="dest">📚 DESTINAZIONI</button>
     <button role="tab" data-tab="db">🗂 DATABASE PUNTI</button>
-    <button role="tab" data-tab="points">📍 PUNTI PERSONALI</button>
-    <button role="tab" data-tab="saved">💾 ROTTE SALVATE</button>
     <button role="tab" data-tab="data">🗄 DATI</button></span>
+  <button id="more-btn" class="morebtn" title="Mostra o nascondi gli strumenti avanzati">☰ ALTRI STRUMENTI</button>
 </nav>
 
 <main>
 <div id="banner"></div>
 
 <!-- PIANIFICATORE --------------------------------------------------------->
-<section id="tab-home" class="tab active">
+<section id="tab-flight" class="tab active fl">
+  <div class="panel fl-top">
+    <label class="fl-tl">PARTO DA <input id="fl-start" list="fl-places" placeholder="dove sei adesso (es. Ruin Station)"></label>
+    <button class="small" id="fl-here" title="Usa la posizione salvata nella PLANCIA">⌖ posizione salvata</button>
+    <label class="fl-tl fl-shipl">NAVE <input id="fl-ship" placeholder="nome nave"></label>
+    <label class="fl-tl fl-capl">STIVA <input id="fl-cap" type="number" min="1" step="1"> SCU</label>
+    <span id="fl-start-msg" class="err"></span>
+  </div>
+  <datalist id="fl-places"></datalist>
+  <div class="fl-cols">
+    <div class="panel fl-left">
+      <h2>I MIEI CONTRATTI</h2>
+      <div id="fl-contracts"></div>
+      <button class="primary" id="fl-add">＋ CONTRATTO</button>
+      <form id="fl-form" class="fl-form" hidden autocomplete="off">
+        <h3 id="fl-f-title">NUOVO CONTRATTO</h3>
+        <div class="fl-f2"><label>Merce <input id="fl-f-com" list="fl-coms" placeholder="es. Carbon"></label>
+          <label>SCU totali <input id="fl-f-scu" type="number" min="1" step="1" placeholder="es. 170"></label></div>
+        <label>Consegna a <input id="fl-f-dest" list="fl-places" placeholder="es. Ruin Station"></label>
+        <div class="fl-f-lab">Ritiri <small>(SCU di ogni ritiro solo se li vedi: altrimenti li stimo io)</small></div>
+        <div id="fl-picks"></div>
+        <button type="button" class="small" id="fl-f-addpick">＋ ritiro</button>
+        <label>Paga in aUEC <small>(facoltativa)</small> <input id="fl-f-pay" type="number" min="0" step="1"></label>
+        <p id="fl-f-msg" class="err"></p>
+        <div class="fl-f2"><button type="submit" class="primary">SALVA</button><button type="button" id="fl-f-cancel">ANNULLA</button></div>
+        <datalist id="fl-coms"><option value="Carbon"><option value="Potassium"><option value="Agricium"><option value="Aluminum"><option value="Copper"><option value="Corundum"><option value="Hydrogen"><option value="Iron"><option value="Quartz"><option value="Silicon"><option value="Titanium"><option value="Tungsten"><option value="Waste"><option value="Scrap"><option value="Processed Food"><option value="Medical Supplies"><option value="Stims"><option value="Hydrogen Fuel"><option value="Quantum Fuel"></datalist>
+      </form>
+    </div>
+    <div class="panel fl-right">
+      <div class="fl-righth"><h2>PIANO DI VOLO</h2><button class="small" id="fl-undo" hidden title="Torna indietro di un FATTO">↶ ANNULLA ULTIMO FATTO</button></div>
+      <div id="fl-sum"></div>
+      <div id="fl-steps"></div>
+      <p class="hint fl-foot">Distanze in linea retta fra le posizioni dei file di gioco. Ostacoli (pianeti sulla rotta) non controllati: se il quantum non aggancia, usa un punto intermedio. Nessuna lettura del gioco: i dati li scrivi tu.</p>
+    </div>
+  </div>
+</section>
+
+<section id="tab-jobs" class="tab jb">
+  <div class="panel jb-bar">
+    <input id="jb-q" type="search" placeholder="Cerca fra le missioni: titolo, compagnia, merce, sistema (es. carbon pyro, red wind, bounty)">
+    <div id="jb-sys" class="chips"></div>
+    <select id="jb-legal"><option value="">legali e illegali</option><option value="legali">solo legali</option><option value="illegali">solo illegali</option></select>
+  </div>
+  <div class="panel" id="jb-body"></div>
+</section>
+
+<section id="tab-mining" class="tab mn">
+  <div class="panel mn-bar">
+    <div id="mn-mode" class="chips"></div>
+    <div id="mn-method" class="chips"></div>
+    <div id="mn-sys" class="chips"></div>
+    <button class="small" id="mn-missions">📋 Missioni di mining</button>
+    <span id="mn-meta" class="dim"></span>
+  </div>
+  <div class="panel" id="mn-body"><p class="hint">Carico i dati di mining…</p></div>
+</section>
+
+<section id="tab-home" class="tab">
   <div id="hm-bar" class="cb-strip" aria-label="Stato NAVCOM"></div>
   <div id="hm-sync" class="cb-sync" hidden></div>
   <div id="cb-ship" class="panel cb-ship" hidden>
