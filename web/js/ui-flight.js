@@ -4,6 +4,8 @@
 import { planFlight, fmtDist } from './flight/route.js';
 import { loadFlight, saveFlight, popUndo, newId, markStepDone } from './flight/store.js';
 import { RED_WIND_2026_12_20 } from './flight/example.js';
+import { makeTimeModel, fmtDur, fmtClock, TIMING_DEFAULTS } from './flight/timing.js';
+import { DRIVES, DRIVES_PATCH, driveProfile, stockDriveFor } from './flight/drives.js';
 
 const KINDS = new Set(['station', 'gateway', 'city', 'outpost', 'poi', 'personal']);
 const SYS = { stanton: 'Stanton', pyro: 'Pyro', nyx: 'Nyx' };
@@ -65,7 +67,24 @@ export function initFlight({ $, esc, geo, home }) {
     if (pl?.id && G()?.get(pl.id)) { S.start = { id: pl.id, name: pl.name }; save(); renderTop(); render(); }
     else $('fl-start-msg').textContent = 'Nessuna posizione salvata: scrivi dove sei.';
   };
-  $('fl-ship').onchange = () => { S.ship = { ...S.ship, name: $('fl-ship').value.trim() }; save(); };
+  $('fl-ship').onchange = () => {
+    S.ship = { ...S.ship, name: $('fl-ship').value.trim() };
+    const st = stockDriveFor(S.ship.name); if (st && !S.timing?.driveSetByUser) S.timing = { ...timing(), drive: st };
+    save(); renderTiming(); render();
+  };
+
+  // ---------------------------------------------------------------- tempi
+  const timing = () => ({ ...TIMING_DEFAULTS, drive: stockDriveFor(S.ship?.name) ?? 'just_s03_kama', ...(S.timing ?? {}) });
+  function renderTiming() {
+    const t = timing();
+    $('fl-drive').innerHTML = Object.entries(DRIVES).map(([id, d]) => `<option value="${id}"${id === t.drive ? ' selected' : ''}>${esc(d[0])} (taglia ${d[1]}, ${Math.round(d[2] / 1e6)} Mm/s)</option>`).join('');
+    $('fl-stop').value = t.stopMin; $('fl-surf').value = t.surfaceMin; $('fl-jump').value = t.jumpMin; $('fl-align').value = t.alignS;
+    $('fl-tsum').textContent = `drive ${DRIVES[t.drive]?.[0] ?? '?'} · sosta ${t.stopMin} min`;
+  }
+  const setT = (k, v) => { S.timing = { ...timing(), [k]: v }; save(); renderTiming(); render(); };
+  $('fl-drive').onchange = () => { S.timing = { ...timing(), drive: $('fl-drive').value, driveSetByUser: true }; save(); renderTiming(); render(); };
+  for (const [id, k] of [['fl-stop', 'stopMin'], ['fl-surf', 'surfaceMin'], ['fl-jump', 'jumpMin'], ['fl-align', 'alignS']]) $(id).onchange = () => { const v = +$(id).value; setT(k, v >= 0 ? v : TIMING_DEFAULTS[k]); };
+  $('fl-now').onclick = () => render();
   $('fl-cap').onchange = () => { const v = +$('fl-cap').value; S.ship = { ...S.ship, cap: v > 0 ? v : null }; save(); render(); };
 
   // ---------------------------------------------------------------- contratti
@@ -167,12 +186,17 @@ export function initFlight({ $, esc, geo, home }) {
       out.innerHTML = S.contracts.length ? '<p class="fl-big ok">✓ Tutto consegnato. Bel lavoro.</p>' : '<p class="hint">Aggiungi i contratti a sinistra: qui compare l\'elenco delle tappe.</p>';
       $('fl-undo').hidden = !S.history.length; return;
     }
-    plan = planFlight({ start: S.start?.id ?? null, cap: S.ship?.cap, contracts: active, places: G().places });
+    const t = timing();
+    const tm = makeTimeModel({ geo: G(), drive: driveProfile(t.drive), alignS: t.alignS, stopMin: t.stopMin, surfaceMin: t.surfaceMin, jumpMin: t.jumpMin });
+    const t0 = Date.now();
+    plan = planFlight({ start: S.start?.id ?? null, cap: S.ship?.cap, contracts: active, places: G().places, tm, t0 });
+    $('fl-calc').textContent = `calcolato alle ${fmtClock(t0)}`;
     $('fl-undo').hidden = !S.history.length;
     if (plan.error) { sum.innerHTML = ''; out.innerHTML = `<p class="err">${esc(plan.error)}</p>`; return; }
     const dests = [...new Set(plan.steps.filter((s) => s.unload.length).map((s) => placeName(s.place)))];
     const pct = Math.round((plan.maxHold / plan.cap) * 100);
     sum.innerHTML = `<div class="fl-sumrow">
+        ${plan.byTime ? `<span>durata <b>${fmtDur(plan.seconds)}</b></span><span>fine verso le <b>${fmtClock(plan.end)}</b></span>` : ''}
         <span><b>${plan.steps.length}</b> tappe</span><span><b>${fmtDist(plan.meters)}</b> in quantum</span>
         ${plan.jumps ? `<span><b>${plan.jumps}</b> salti</span>` : ''}
         <span><b>${plan.deliveries}</b> ${plan.deliveries === 1 ? 'consegna' : 'consegne'} a ${esc(dests.join(', '))}</span>
@@ -191,12 +215,14 @@ export function initFlight({ $, esc, geo, home }) {
       for (const x of s.unload) { byCom.set(x.commodity, (byCom.get(x.commodity) ?? 0) + x.scu); est ||= x.estimated; }
       const totU = s.unload.reduce((n, x) => n + x.scu, 0);
       const unl = s.unload.length ? `<li><span class="fl-down">⬇ SCARICA TUTTO</span> <b>${est ? '≈' : ''}${n0(totU)} SCU</b> <small>(${[...byCom].map(([c, v]) => `${esc(c)} ${est ? '≈' : ''}${n0(v)}`).join(' · ')} · ${new Set(s.unload.map((x) => x.contract)).size} contratti)</small></li>` : '';
+      const tmm = plan.byTime && s.arrive ? `<span class="fl-eta">arrivo <b>${fmtClock(s.arrive)}</b>${s.leg?.s ? ` · viaggio ${fmtDur(s.leg.s)}` : ''}${sunTxt(s)}</span>` : '';
       const leg = s.leg && s.leg.m > 0 ? `QT ${fmtDist(s.leg.m)}${s.leg.jumps ? ` · ${s.leg.jumps} salto via ${esc(s.leg.via.filter((_, k) => k % 2 === 0).map((g) => g.name).join(', '))}` : ''}` : (S.start ? 'sei qui' : 'inizio');
       const fill = Math.min(100, Math.round((s.holdAfter / plan.cap) * 100));
       return `<div class="fl-step${first ? ' now' : ''}">
         <div class="fl-num">${i + 1}</div>
         <div class="fl-body">
           <div class="fl-dest"><b>${esc(placeName(s.place))}</b> <span class="fl-where">${esc(where(s.place))}</span><span class="fl-leg">${leg}</span></div>
+          ${tmm}
           <ul class="fl-ops">${unl}${loads}</ul>
           <div class="fl-hold"><div class="fl-bar"><i style="width:${fill}%"></i></div><span>stiva dopo: ${n0(s.holdAfter)}/${n0(plan.cap)} SCU</span></div>
           ${first ? '<button class="primary fl-done" id="fl-done">✓ FATTO, PROSSIMA TAPPA</button>' : ''}
@@ -211,8 +237,14 @@ export function initFlight({ $, esc, geo, home }) {
   }
   $('fl-undo').onclick = () => { S = popUndo(S); save(); renderTop(); render(); };
 
+  function sunTxt(s) {
+    const g = G(); const p = g?.get(s.place); if (!p || !plan?.tm) return '';
+    const sun = plan.tm.sunAt(p, s.arrive); if (!sun) return plan.tm.isSurface(p) && !plan.tm.rotKnown(p) ? ' · a terra (rotazione non nota)' : '';
+    const h = Math.floor(sun.hour), m = Math.round((sun.hour - h) * 60) % 60;
+    return ` · a terra, ora locale ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${sun.day ? '☀ giorno' : '☾ notte'}`;
+  }
   function render() { renderContracts(); renderPlan(); }
 
-  renderTop(); renderContracts(); waitGeo();
+  renderTop(); renderTiming(); renderContracts(); waitGeo();
   return { show: () => { if (!geoReady) waitGeo(); else render(); } };
 }

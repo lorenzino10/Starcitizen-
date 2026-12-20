@@ -1,5 +1,17 @@
 # Registro delle modifiche
 
+## 4.1.0-web (2026-12-20): PIANO DI VOLO sul tempo
+- L'ordine delle tappe ora è scelto sul **tempo totale**, non sulla distanza: quantum (modello a due stadi con
+  velocità, ingaggio e accelerazioni del drive dai file di gioco; C2/M2/A2: **Kama** di serie), spool,
+  allineamento, salti fra sistemi, discesa e risalita dai pianeti, sosta a ogni fermata.
+- Ogni tappa mostra **orario di arrivo** e durata del viaggio; in alto durata totale e ora di fine.
+  "↻ ricalcola adesso" e ogni ✓ FATTO ripartono dall'ora attuale.
+- **Luoghi a terra** (città, basi): girano col pianeta. La posizione usata è quella all'orario di arrivo
+  (rotazione reale, stessa fonte dell'ATLANTE 3D), con ora locale e giorno/notte all'arrivo. Stazioni e punti di
+  Lagrange sono fermi: in Star Citizen i pianeti non orbitano.
+- ⏱ TEMPI: drive (58 dai file 4.10.3), minuti di sosta, discesa+risalita, salto, secondi di allineamento.
+  Sono stime da adattare ai tuoi tempi reali; la durata del tunnel di salto non è nei file.
+
 ## 4.0.0-web (2026-12-20): PIANO DI VOLO, MISSIONI per mestiere, MINING, menu semplice
 - **🧭 PIANO DI VOLO** è la nuova schermata di apertura. Scrivi i contratti accettati (merce, SCU totali, dove
   consegnare, luoghi di ritiro) e NAVCOM ordina le tappe per fare meno strada: a ogni fermata dice dove andare

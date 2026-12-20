@@ -83,20 +83,28 @@ function num(x) { return x === '' || x == null || !Number.isFinite(+x) ? null : 
  * Simula un ordine di visita dei luoghi di ritiro e restituisce le tappe.
  * @param order array di id luogo (ritiri), ciascuno una volta
  */
-export function simulate(order, { start, cap, tasks, onboard = [], placeById, places }) {
+export function simulate(order, { start, cap, tasks, onboard = [], placeById, places, tm = null, t0 = 0 }) {
   const steps = []; let cur = start ?? null; let total = 0; let jumps = 0; let cost = 0;
+  let clock = t0; // ms: con il modello dei tempi (tm) il costo e' in secondi, altrimenti in metri
   let hold = onboard.map((x) => ({ ...x }));
   const left = new Map();
   for (const t of tasks) { if (!left.has(t.place)) left.set(t.place, []); left.get(t.place).push({ ...t }); }
   const load = () => hold.reduce((n, x) => n + x.scu, 0);
   const travel = (to) => {
     const p = placeById(to);
-    const leg = cur ? legCost(cur, p, places) : { m: 0, jumps: 0, via: [] };
-    if (!leg) return null;
     const last = steps[steps.length - 1];
     if (last && last.place === to) return last; // gia' qui
-    total += leg.m; jumps += leg.jumps; cost += costOf(leg);
+    if (cur && cur.id === to && !last) { // parto proprio da qui
+      const st = { place: to, leg: null, from: null, load: [], unload: [], holdAfter: 0, arrive: clock, depart: clock + (tm ? tm.stopS(p) * 1000 : 0) };
+      if (tm) { cost += tm.stopS(p); clock = st.depart; }
+      steps.push(st); return st;
+    }
+    const leg = cur ? (tm ? tm.leg(cur, p, clock) : legCost(cur, p, places)) : { m: 0, s: 0, jumps: 0, via: [] };
+    if (!leg) return null;
+    total += leg.m; jumps += leg.jumps;
     const st = { place: to, leg: cur ? leg : null, from: cur?.id ?? null, load: [], unload: [], holdAfter: 0 };
+    if (tm) { const stop = tm.stopS(p); st.arrive = clock + (leg.s ?? 0) * 1000; st.depart = st.arrive + stop * 1000; clock = st.depart; cost += (leg.s ?? 0) + stop; }
+    else cost += costOf(leg);
     steps.push(st); cur = p; return st;
   };
   const unloadHere = (st) => {
@@ -107,14 +115,15 @@ export function simulate(order, { start, cap, tasks, onboard = [], placeById, pl
     // consegna tutto quello che e' in stiva, destinazione piu' vicina per prima
     while (hold.length) {
       const dests = [...new Set(hold.map((x) => x.dest))];
-      dests.sort((a, b) => costOf(legCost(cur, placeById(a), places)) - costOf(legCost(cur, placeById(b), places)));
+      const lc = (id) => (tm ? (tm.leg(cur, placeById(id), clock)?.s ?? Infinity) : costOf(legCost(cur, placeById(id), places)));
+      dests.sort((a, b) => lc(a) - lc(b));
       const st = travel(dests[0]); if (!st) return false;
       unloadHere(st); st.holdAfter = load();
     }
     return true;
   };
   // se parto gia' dove devo consegnare
-  if (cur && hold.some((x) => x.dest === cur.id)) { const st = { place: cur.id, leg: null, from: null, load: [], unload: [], holdAfter: 0 }; steps.push(st); unloadHere(st); st.holdAfter = load(); }
+  if (cur && hold.some((x) => x.dest === cur.id)) { const st = travel(cur.id); unloadHere(st); st.holdAfter = load(); }
   for (const pid of order) {
     let rest = left.get(pid) ?? [];
     let guard = 0;
@@ -142,14 +151,14 @@ export function simulate(order, { start, cap, tasks, onboard = [], placeById, pl
     if (rest.length) return null;
   }
   if (!deliverRun()) return null;
-  return { steps, meters: total, jumps, cost, maxHold: Math.max(0, ...steps.map((s) => Math.max(s.holdAfter, s.holdAfter + s.unload.reduce((n, x) => n + x.scu, 0) - s.load.reduce((n, x) => n + x.scu, 0)))) };
+  return { steps, meters: total, jumps, cost, seconds: tm ? (clock - t0) / 1000 : null, end: tm ? clock : null, maxHold: Math.max(0, ...steps.map((s) => Math.max(s.holdAfter, s.holdAfter + s.unload.reduce((n, x) => n + x.scu, 0) - s.load.reduce((n, x) => n + x.scu, 0)))) };
 }
 
 /**
  * Ottimizza l'ordine dei ritiri: vicino piu' vicino da piu' partenze + 2-opt + spostamento singolo.
  * Deterministico (nessun numero casuale). Restituisce il miglior risultato di simulate() o un errore.
  */
-export function planFlight({ start = null, cap, contracts, places }) {
+export function planFlight({ start = null, cap, contracts, places, tm = null, t0 = Date.now() }) {
   const byId = new Map(places.map((p) => [p.id, p]));
   const placeById = (id) => byId.get(id) ?? null;
   const problems = [];
@@ -163,10 +172,10 @@ export function planFlight({ start = null, cap, contracts, places }) {
   const { tasks, onboard } = buildTasks(contracts);
   const startPlace = start ? placeById(start) : null;
   const ids = [...new Set(tasks.map((t) => t.place))];
-  const ctx = { start: startPlace, cap, tasks, onboard, placeById, places };
+  const ctx = { start: startPlace, cap, tasks, onboard, placeById, places, tm, t0 };
   if (!ids.length && !onboard.length) return { error: 'Niente da caricare: aggiungi un contratto.' };
   const run = (o) => simulate(o, ctx);
-  const better = (a, b) => a && (!b || a.cost < b.cost - 1);
+  const better = (a, b) => a && (!b || a.cost < b.cost - (tm ? 0.5 : 1));
 
   const nn = (first) => {
     const left = new Set(ids); const out = [];
@@ -174,7 +183,7 @@ export function planFlight({ start = null, cap, contracts, places }) {
     if (first != null) { out.push(first); left.delete(first); }
     while (left.size) {
       let bestId = null, bestC = Infinity;
-      for (const id of left) { const c = cur ? costOf(legCost(cur, placeById(id), places)) : 0; if (c < bestC) { bestC = c; bestId = id; } }
+      for (const id of left) { const c = cur ? (tm ? (tm.leg(cur, placeById(id), t0)?.s ?? Infinity) : costOf(legCost(cur, placeById(id), places))) : 0; if (c < bestC) { bestC = c; bestId = id; } }
       out.push(bestId); left.delete(bestId); cur = placeById(bestId);
     }
     return out;
@@ -205,7 +214,7 @@ export function planFlight({ start = null, cap, contracts, places }) {
   if (!best) return { error: 'Nessun percorso possibile con questi dati (manca un gateway fra i sistemi?).' };
   const totalScu = tasks.reduce((n, t) => n + t.scu, 0) + onboard.reduce((n, t) => n + t.scu, 0);
   const deliveries = best.steps.filter((s) => s.unload.length).length;
-  return { ...best, order: bestOrder, totalScu, deliveries, estimated: tasks.some((t) => t.estimated), cap, start: startPlace?.id ?? null };
+  return { ...best, order: bestOrder, totalScu, deliveries, estimated: tasks.some((t) => t.estimated), cap, start: startPlace?.id ?? null, byTime: !!tm, t0, tm };
 }
 
 /** Distanza leggibile: Gm sopra il milione di km, altrimenti km (stesso stile dell'HUD). */
