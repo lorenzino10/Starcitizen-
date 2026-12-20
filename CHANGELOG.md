@@ -1,6 +1,6 @@
 # Registro delle modifiche
 
-## 4.0.0-web (2026-12-20): PIANO DI VOLO e menu semplice
+## 4.0.0-web (2026-12-20): PIANO DI VOLO, MISSIONI per mestiere, MINING, menu semplice
 - **🧭 PIANO DI VOLO** è la nuova schermata di apertura. Scrivi i contratti accettati (merce, SCU totali, dove
   consegnare, luoghi di ritiro) e NAVCOM ordina le tappe per fare meno strada: a ogni fermata dice dove andare
   (distanza QT), cosa **caricare**, cosa **scaricare** e quanto è piena la stiva. Se la merce non entra tutta
@@ -10,7 +10,19 @@
   **↶ ANNULLA ULTIMO FATTO** torna indietro (30 passi).
 - Cambio di sistema dai gateway, con il salto contato. Distanze in linea retta, ostacoli non controllati.
 - Esempio pronto: i 5 contratti Red Wind Linehaul del 20/12 (Carbon e Potassium per Ruin Station, Pyro).
-- **Menu semplice**: in vista solo PIANO DI VOLO, MAPPA, MISSIONI. Il resto sta in **☰ ALTRI STRUMENTI**
+- **📋 MISSIONI**: una pagina per ogni mestiere (trasporto, consegne, cacciatore di taglie, mercenario, mining,
+  recupero, indagini, servizi, prioritarie, raccolta, corse, Wikelo, altro) con il numero di missioni. Ricerca
+  libera su titolo, compagnia, merce e sistema ("carbon pyro", "red wind"), filtro sistema e legali/illegali.
+  Raggruppa per **raggio** (interstellare, stellare, planetaria, locale: dai file, o dedotto dai luoghi quando
+  sono tutti attorno allo stesso pianeta), per sistema o per compagnia. Un tocco apre i dettagli (grado,
+  reputazione, cassa massima, tempo limite, rischio, attesa).
+- **⛏ MINING**: *Dove trovo un minerale* (luoghi, mezzo NAVE/ROC/A MANO, quante rocce lo contengono, % massima,
+  tipo di roccia) e *Cosa trovo in un luogo* (rocce per mezzo con frequenza e composizione). Dati dai file di
+  gioco (scunpacked resources/locations.json + resources.json, 62 luoghi, 33 minerali), scritti dal workflow in
+  `data/atlas/mining.json`. Niente prezzi (nessuna fonte collegata) né coordinate delle rocce (le genera il gioco).
+- **5.0**: il gioco è alla 5.0 (Nyx I) ma i file estratti pubblici sono ancora alla 4.10.3; le pagine lo dicono
+  e il sito si aggiorna da solo appena escono.
+- **Menu semplice**: in vista solo PIANO DI VOLO, MISSIONI, MINING, MAPPA. Il resto (anche MISSION CONTROL) sta in **☰ ALTRI STRUMENTI**
   (scelta ricordata). PUNTI PERSONALI e ROTTE SALVATE tolti dal menu: i dati restano salvati e nel backup.
 
 ## 3.4.0-web (2026-11-26): ESPLORA e RESET SCELTE

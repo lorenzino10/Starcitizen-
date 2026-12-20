@@ -25,9 +25,11 @@
 <nav class="tabs" role="tablist">
   <span class="tabgroup tg-main">
     <button role="tab" data-tab="flight" class="active">🧭 PIANO DI VOLO</button>
-    <button role="tab" data-tab="atlas">🌌 MAPPA</button>
-    <button role="tab" data-tab="control">📟 MISSIONI</button></span>
+    <button role="tab" data-tab="jobs">📋 MISSIONI</button>
+    <button role="tab" data-tab="mining">⛏ MINING</button>
+    <button role="tab" data-tab="atlas">🌌 MAPPA</button></span>
   <span class="tabgroup tg-more"><small>ALTRO</small>
+    <button role="tab" data-tab="control">📟 MISSION CONTROL</button>
     <button role="tab" data-tab="home">⌂ PLANCIA</button>
     <button role="tab" data-tab="logistics">📦 LOGISTICS</button>
     <button role="tab" data-tab="plan">🛰 PIANIFICATORE</button>
@@ -79,6 +81,26 @@
       <p class="hint fl-foot">Distanze in linea retta fra le posizioni dei file di gioco. Ostacoli (pianeti sulla rotta) non controllati: se il quantum non aggancia, usa un punto intermedio. Nessuna lettura del gioco: i dati li scrivi tu.</p>
     </div>
   </div>
+</section>
+
+<section id="tab-jobs" class="tab jb">
+  <div class="panel jb-bar">
+    <input id="jb-q" type="search" placeholder="Cerca fra le missioni: titolo, compagnia, merce, sistema (es. carbon pyro, red wind, bounty)">
+    <div id="jb-sys" class="chips"></div>
+    <select id="jb-legal"><option value="">legali e illegali</option><option value="legali">solo legali</option><option value="illegali">solo illegali</option></select>
+  </div>
+  <div class="panel" id="jb-body"></div>
+</section>
+
+<section id="tab-mining" class="tab mn">
+  <div class="panel mn-bar">
+    <div id="mn-mode" class="chips"></div>
+    <div id="mn-method" class="chips"></div>
+    <div id="mn-sys" class="chips"></div>
+    <button class="small" id="mn-missions">📋 Missioni di mining</button>
+    <span id="mn-meta" class="dim"></span>
+  </div>
+  <div class="panel" id="mn-body"><p class="hint">Carico i dati di mining…</p></div>
 </section>
 
 <section id="tab-home" class="tab">
