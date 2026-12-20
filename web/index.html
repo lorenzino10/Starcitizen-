@@ -50,8 +50,10 @@
   <div class="panel fl-top">
     <label class="fl-tl">PARTO DA <input id="fl-start" list="fl-places" placeholder="dove sei adesso (es. Ruin Station)"></label>
     <button class="small" id="fl-here" title="Usa la posizione salvata nella PLANCIA">⌖ posizione salvata</button>
-    <label class="fl-tl fl-shipl">NAVE <input id="fl-ship" placeholder="nome nave"></label>
+    <label class="fl-tl fl-shipl">NAVE <input id="fl-ship" list="fl-ships" placeholder="scegli o scrivi (es. Anvil Liberator)"></label>
+    <datalist id="fl-ships"></datalist>
     <label class="fl-tl fl-capl">STIVA <input id="fl-cap" type="number" min="1" step="1"> SCU</label>
+    <label class="fl-tl fl-lim" title="Spento (di serie): l'ordine delle soste non dipende dalla stiva, ti avviso solo se superi il limite. Acceso: il piano scarica a metà giro quando la stiva è piena."><input type="checkbox" id="fl-limit"> rispetta la stiva</label>
     <span id="fl-start-msg" class="err"></span>
     <details class="fl-timing"><summary>⏱ TEMPI <small id="fl-tsum"></small></summary>
       <div class="fl-tgrid">

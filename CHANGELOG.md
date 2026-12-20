@@ -1,5 +1,12 @@
 # Registro delle modifiche
 
+## 4.2.0-web (2026-12-20): tutte le navi, stiva libera
+- **NAVE**: elenco di tutte le 235 navi dei file di gioco (anche Anvil Liberator). Scegliendo una nave si
+  prendono stiva e drive quantico di serie (Liberator: 400 SCU, Pontes; M2/A2: Pontes; C2: Kama).
+- **Stiva libera** (di serie): l'ordine delle soste non dipende più dalla stiva, perché in gioco si carica anche
+  oltre. Se il carico supera la stiva compare solo un avviso. Spunta "rispetta la stiva" per tornare al piano che
+  scarica a metà giro.
+
 ## 4.1.0-web (2026-12-20): PIANO DI VOLO sul tempo
 - L'ordine delle tappe ora è scelto sul **tempo totale**, non sulla distanza: quantum (modello a due stadi con
   velocità, ingaggio e accelerazioni del drive dai file di gioco; C2/M2/A2: **Kama** di serie), spool,

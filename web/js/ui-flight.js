@@ -5,7 +5,7 @@ import { planFlight, fmtDist } from './flight/route.js';
 import { loadFlight, saveFlight, popUndo, newId, markStepDone } from './flight/store.js';
 import { RED_WIND_2026_12_20 } from './flight/example.js';
 import { makeTimeModel, fmtDur, fmtClock, TIMING_DEFAULTS } from './flight/timing.js';
-import { DRIVES, DRIVES_PATCH, driveProfile, stockDriveFor } from './flight/drives.js';
+import { DRIVES, SHIPS, driveProfile, stockDriveFor, shipInfo } from './flight/drives.js';
 
 const KINDS = new Set(['station', 'gateway', 'city', 'outpost', 'poi', 'personal']);
 const SYS = { stanton: 'Stanton', pyro: 'Pyro', nyx: 'Nyx' };
@@ -53,6 +53,7 @@ export function initFlight({ $, esc, geo, home }) {
     $('fl-start').value = S.start?.name ?? (S.start ? placeName(S.start.id) : '');
     $('fl-ship').value = S.ship?.name ?? '';
     $('fl-cap').value = S.ship?.cap ?? '';
+    $('fl-limit').checked = !!S.capLimit;
   }
   $('fl-start').onchange = () => {
     const v = $('fl-start').value.trim();
@@ -68,9 +69,11 @@ export function initFlight({ $, esc, geo, home }) {
     else $('fl-start-msg').textContent = 'Nessuna posizione salvata: scrivi dove sei.';
   };
   $('fl-ship').onchange = () => {
-    S.ship = { ...S.ship, name: $('fl-ship').value.trim() };
-    const st = stockDriveFor(S.ship.name); if (st && !S.timing?.driveSetByUser) S.timing = { ...timing(), drive: st };
-    save(); renderTiming(); render();
+    const info = shipInfo($('fl-ship').value);
+    // nave dei file: stiva e drive di serie presi da li' (il drive resta cambiabile in TEMPI)
+    S.ship = { ...S.ship, name: info?.name ?? $('fl-ship').value.trim(), ...(info?.scu ? { cap: info.scu } : {}) };
+    if (info?.drive) S.timing = { ...timing(), drive: info.drive, driveSetByUser: false };
+    save(); renderTop(); renderTiming(); render();
   };
 
   // ---------------------------------------------------------------- tempi
@@ -85,6 +88,8 @@ export function initFlight({ $, esc, geo, home }) {
   $('fl-drive').onchange = () => { S.timing = { ...timing(), drive: $('fl-drive').value, driveSetByUser: true }; save(); renderTiming(); render(); };
   for (const [id, k] of [['fl-stop', 'stopMin'], ['fl-surf', 'surfaceMin'], ['fl-jump', 'jumpMin'], ['fl-align', 'alignS']]) $(id).onchange = () => { const v = +$(id).value; setT(k, v >= 0 ? v : TIMING_DEFAULTS[k]); };
   $('fl-now').onclick = () => render();
+  $('fl-ships').innerHTML = SHIPS.map(([n, scu]) => `<option value="${esc(n)}">${scu ? `${scu} SCU` : 'senza stiva'}</option>`).join('');
+  $('fl-limit').onchange = () => { S.capLimit = $('fl-limit').checked; save(); render(); };
   $('fl-cap').onchange = () => { const v = +$('fl-cap').value; S.ship = { ...S.ship, cap: v > 0 ? v : null }; save(); render(); };
 
   // ---------------------------------------------------------------- contratti
@@ -189,19 +194,23 @@ export function initFlight({ $, esc, geo, home }) {
     const t = timing();
     const tm = makeTimeModel({ geo: G(), drive: driveProfile(t.drive), alignS: t.alignS, stopMin: t.stopMin, surfaceMin: t.surfaceMin, jumpMin: t.jumpMin });
     const t0 = Date.now();
-    plan = planFlight({ start: S.start?.id ?? null, cap: S.ship?.cap, contracts: active, places: G().places, tm, t0 });
+    const shipCap = S.ship?.cap > 0 ? S.ship.cap : null;
+    // stiva vincolante solo se lo chiedi: di serie le soste non dipendono dalla nave (si carica anche oltre)
+    plan = planFlight({ start: S.start?.id ?? null, cap: S.capLimit && shipCap ? shipCap : Infinity, contracts: active, places: G().places, tm, t0 });
     $('fl-calc').textContent = `calcolato alle ${fmtClock(t0)}`;
     $('fl-undo').hidden = !S.history.length;
     if (plan.error) { sum.innerHTML = ''; out.innerHTML = `<p class="err">${esc(plan.error)}</p>`; return; }
     const dests = [...new Set(plan.steps.filter((s) => s.unload.length).map((s) => placeName(s.place)))];
-    const pct = Math.round((plan.maxHold / plan.cap) * 100);
+    const cap = shipCap ?? Infinity;
+    const pct = shipCap ? Math.round((plan.maxHold / shipCap) * 100) : null;
     sum.innerHTML = `<div class="fl-sumrow">
         ${plan.byTime ? `<span>durata <b>${fmtDur(plan.seconds)}</b></span><span>fine verso le <b>${fmtClock(plan.end)}</b></span>` : ''}
         <span><b>${plan.steps.length}</b> tappe</span><span><b>${fmtDist(plan.meters)}</b> in quantum</span>
         ${plan.jumps ? `<span><b>${plan.jumps}</b> salti</span>` : ''}
         <span><b>${plan.deliveries}</b> ${plan.deliveries === 1 ? 'consegna' : 'consegne'} a ${esc(dests.join(', '))}</span>
-        <span><b>${n0(plan.totalScu)}</b> SCU da muovere</span><span>stiva max <b>${n0(plan.maxHold)}/${n0(plan.cap)}</b> (${pct}%)</span></div>
-      ${plan.totalScu > plan.cap ? `<p class="fl-note">La merce (${n0(plan.totalScu)} SCU) non entra tutta nella stiva (${n0(plan.cap)}): il piano scarica a metà giro.</p>` : ''}
+        <span><b>${n0(plan.totalScu)}</b> SCU da muovere</span><span>carico max <b>${n0(plan.maxHold)}${shipCap ? `/${n0(shipCap)}` : ''}</b>${pct != null ? ` (${pct}%)` : ''}</span></div>
+      ${S.capLimit && shipCap && plan.totalScu > shipCap ? `<p class="fl-note">La merce (${n0(plan.totalScu)} SCU) non entra tutta nella stiva (${n0(shipCap)}): il piano scarica a metà giro.</p>` : ''}
+      ${!S.capLimit && shipCap && plan.maxHold > shipCap ? `<p class="fl-warn">⚠ A bordo arrivi a ${n0(plan.maxHold)} SCU su una stiva da ${n0(shipCap)}: oltre il limite. Se non ci sta tutto, spunta "rispetta la stiva" e il piano scarica a metà giro.</p>` : ''}
       ${plan.estimated ? '<p class="fl-note">Il gioco mostra solo il totale del contratto: gli SCU di ogni ritiro sono <b>stimati</b> (parti uguali, segno ≈). Quando carichi scrivi quelli veri e premi FATTO: il resto si ricalcola.</p>' : ''}
       ${S.start ? '' : '<p class="fl-note">Scrivi <b>Parto da</b> in alto: senza partenza la prima tappa è solo l\'inizio del giro.</p>'}`;
 
@@ -217,14 +226,15 @@ export function initFlight({ $, esc, geo, home }) {
       const unl = s.unload.length ? `<li><span class="fl-down">⬇ SCARICA TUTTO</span> <b>${est ? '≈' : ''}${n0(totU)} SCU</b> <small>(${[...byCom].map(([c, v]) => `${esc(c)} ${est ? '≈' : ''}${n0(v)}`).join(' · ')} · ${new Set(s.unload.map((x) => x.contract)).size} contratti)</small></li>` : '';
       const tmm = plan.byTime && s.arrive ? `<span class="fl-eta">arrivo <b>${fmtClock(s.arrive)}</b>${s.leg?.s ? ` · viaggio ${fmtDur(s.leg.s)}` : ''}${sunTxt(s)}</span>` : '';
       const leg = s.leg && s.leg.m > 0 ? `QT ${fmtDist(s.leg.m)}${s.leg.jumps ? ` · ${s.leg.jumps} salto via ${esc(s.leg.via.filter((_, k) => k % 2 === 0).map((g) => g.name).join(', '))}` : ''}` : (S.start ? 'sei qui' : 'inizio');
-      const fill = Math.min(100, Math.round((s.holdAfter / plan.cap) * 100));
+      const fill = shipCap ? Math.min(100, Math.round((s.holdAfter / shipCap) * 100)) : 0;
+      const over = shipCap && s.holdAfter > shipCap;
       return `<div class="fl-step${first ? ' now' : ''}">
         <div class="fl-num">${i + 1}</div>
         <div class="fl-body">
           <div class="fl-dest"><b>${esc(placeName(s.place))}</b> <span class="fl-where">${esc(where(s.place))}</span><span class="fl-leg">${leg}</span></div>
           ${tmm}
           <ul class="fl-ops">${unl}${loads}</ul>
-          <div class="fl-hold"><div class="fl-bar"><i style="width:${fill}%"></i></div><span>stiva dopo: ${n0(s.holdAfter)}/${n0(plan.cap)} SCU</span></div>
+          <div class="fl-hold${over ? ' over' : ''}"><div class="fl-bar"><i style="width:${fill}%"></i></div><span>a bordo dopo: ${n0(s.holdAfter)}${shipCap ? `/${n0(shipCap)}` : ''} SCU${over ? ' ⚠ oltre la stiva' : ''}</span></div>
           ${first ? '<button class="primary fl-done" id="fl-done">✓ FATTO, PROSSIMA TAPPA</button>' : ''}
         </div></div>`;
     }).join('');

@@ -88,7 +88,7 @@ test('formato distanze', () => {
 
 // ---- 4.1.0: tempi (flight/timing.js). Corpo e drive SINTETICI.
 import { makeTimeModel, fmtDur } from '../js/flight/timing.js';
-import { driveProfile, stockDriveFor } from '../js/flight/drives.js';
+import { driveProfile, stockDriveFor, shipInfo } from '../js/flight/drives.js';
 
 const DRIVE = { vmax: 1e8, ve: 0, a1: 0, a2: 0, spool: 10 }; // accelerazione istantanea: tempo = d/v
 const fakeGeo = (list, surfaceOf = {}) => ({ places: list, surface: (id) => (surfaceOf[id] ? { ok: true, body: surfaceOf[id] } : { ok: false }) });
@@ -121,4 +121,17 @@ test('drive di serie della C2 dai file di gioco', () => {
   const k = driveProfile('just_s03_kama');
   assert.equal(k.name, 'Kama'); assert.ok(k.vmax > 1e8 && k.a1 > 0 && k.spool > 0);
   assert.equal(fmtDur(200), '3 min 20 s'); assert.equal(fmtDur(3900), '1 h 05 min');
+});
+
+test('tutte le navi dai file: Liberator con stiva e drive di serie; M2 non ha il Kama', () => {
+  const l = shipInfo('anvil liberator');
+  assert.equal(l.name, 'Anvil Liberator'); assert.equal(l.scu, 400); assert.equal(l.drive, 'wetk_s03_pontes');
+  assert.equal(stockDriveFor('Crusader M2 Hercules Starlifter'), 'wetk_s03_pontes');
+  assert.equal(shipInfo('nave inventata'), null);
+});
+
+test('stiva libera: senza limite non scarica a metà giro, il carico può superare la nave', () => {
+  const r = planFlight({ start: 'HOME', cap: Infinity, contracts: [C('c1', 120, ['A', 'B']), C('c2', 60, ['C'])], places });
+  assert.equal(r.deliveries, 1);
+  assert.equal(r.maxHold, 180);
 });

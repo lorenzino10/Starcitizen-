@@ -804,3 +804,6 @@ body.fold .fl-tl input { flex: 1 1 auto; }
 .fl-righth .dim { font-size: .8rem; }
 .fl-righth #fl-now { margin-left: auto; } .fl-righth #fl-undo { margin-left: 0; }
 .fl-eta { display: block; color: var(--green); font-size: .88rem; margin-top: 2px; } .fl-eta b { color: #fff; }
+.fl-lim { letter-spacing: 0; font-size: .85rem; color: var(--text); cursor: pointer; }
+.fl-warn { color: var(--red); font-size: .88rem; margin: 4px 0; }
+.fl-hold.over .fl-bar i { background: var(--red); } .fl-hold.over span { color: var(--red); }
