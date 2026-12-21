@@ -1,10 +1,9 @@
 // NEGOZIO: portafoglio (i tuoi aUEC) e cosa puoi comprare, con il posto dove costa meno.
 // Prezzi: segnalazioni della community UEX nello snapshot notturno del sito (DESTINAZIONI), con la
-// data di ogni segnalazione. Il saldo lo scrivi tu, lo leggi da una foto o si aggiorna quando
+// data di ogni segnalazione. Il saldo lo scrivi tu e si aggiorna quando
 // incassi la paga di un contratto nel PIANO DI VOLO.
 import { buildShop, shopView, groupCounts, SHOP_GROUPS } from './shop/catalog.js';
 import { loadWallet, saveWallet, setBalance, addMoney, undoLast } from './shop/wallet.js';
-import { readImage } from './flight/reader.js';
 import { SHIPS } from './flight/drives.js';
 
 const n0 = (x) => Math.round(x).toLocaleString('it-IT');
@@ -30,7 +29,6 @@ export function initShop({ $, esc, dest, openShopTerminal }) {
       <form class="sh-set" id="sh-set" autocomplete="off">
         <input id="sh-bal-in" type="number" min="0" step="1" placeholder="${b == null ? 'quanti aUEC hai? (mobiGlas → PORTAFOGLIO)' : 'nuovo saldo'}">
         <button type="submit" class="primary">SALVA SALDO</button>
-        <label class="small sh-photo">📷 da foto<input type="file" id="sh-bal-photo" accept="image/*" hidden></label>
       </form>
       <div class="sh-moves">
         <input id="sh-mv-in" type="number" step="1" placeholder="entrata o spesa (es. 50000 o -12000)"><input id="sh-mv-why" placeholder="motivo (facoltativo)">
@@ -49,17 +47,6 @@ export function initShop({ $, esc, dest, openShopTerminal }) {
       addMoney(W, v, $('sh-mv-why').value.trim() || (v > 0 ? 'entrata' : 'spesa')); saveWallet(W); renderAll();
     };
     if ($('sh-undo')) $('sh-undo').onclick = () => { undoLast(W); saveWallet(W); renderAll(); };
-    $('sh-bal-photo').onchange = async (e) => {
-      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-      msg(''); $('sh-w-msg').className = 'dim'; $('sh-w-msg').textContent = 'leggo la foto…';
-      try {
-        const r = await readImage(f, { engine: 'auto' });
-        $('sh-w-msg').className = 'err';
-        if (r.wallet == null) return msg('Nella foto non trovo il saldo. Apri mobiGlas → PORTAFOGLIO e rifai la foto (con la lettura locale serve uno screenshot del PC).');
-        if (!confirm(`Saldo letto: ${n0(r.wallet)} aUEC. Lo salvo?`)) return msg('');
-        setBalance(W, r.wallet, 'letto da una foto del mobiGlas'); saveWallet(W); renderAll();
-      } catch (x) { $('sh-w-msg').className = 'err'; msg(x.message); }
-    };
   }
 
   // ---------------------------------------------------------------- dati del negozio

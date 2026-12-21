@@ -6,9 +6,10 @@ controllare → contratto nel piano. File: `web/js/flight/parse.js` (puro, testa
 `reader.js`, `web/js/ui-import.js`; test `web/tests/import.test.mjs`.
 
 - **Locale**: Tesseract.js 7.0.0 in `web/vendor/tesseract-7.0.0/` (core SIMD-LSTM, italiano e inglese
-  `best_int`). Preparazione: canale più luminoso, contrasto automatico, soglia, 2x. Va bene sugli screenshot del
-  PC; sulle foto del monitor fatte col telefono non legge (verificato sulle 8 foto del 20/12).
-- **AI**: Claude (`claude-opus-5-5`) via SDK ufficiale `@anthropic-ai/sdk` 1.23.0, raccolto in un file solo
+  `best_int`). Preparazione: canale più luminoso, 2x, soglia adattiva sulla media locale (immagine integrale) in
+  due passaggi (raggio w/86 scarto 25, raggio w/54 scarto 30). Legge le foto ravvicinate del monitor fatte col
+  telefono (6 delle 8 foto del 20/12; quelle da lontano no). È il motore predefinito.
+- **AI** (facoltativa, nascosta in "Altre opzioni"): Claude (`claude-opus-5-5`) via SDK ufficiale `@anthropic-ai/sdk` 1.23.0, raccolto in un file solo
   (`web/vendor/anthropic-sdk-1.23.0.min.js`, esbuild). Risposta vincolata a uno schema JSON (structured
   outputs), fallback lato server se la richiesta viene rifiutata. La chiave è dell'utente e resta nel
   localStorage `navcom.ai.key`: non è mai nel sito o nel repository.
@@ -16,9 +17,14 @@ controllare → contratto nel piano. File: `web/js/flight/parse.js` (puro, testa
   luogo è "da controllare". "(Pyro→Nyx)" = il gateway che si trova in Pyro. I ritiri elencati nei DETTAGLI
   ("Montacarichi presso …") completano quelli degli obiettivi.
 - Più consegne nello stesso contratto: una voce del piano per consegna, la paga sulla prima.
+- Più foto della stessa missione (`mergeRaws`): le letture si raggruppano per luogo di consegna riconosciuto
+  (o merce uguale se il luogo è illeggibile); SCU, merce, destinazione e paga si scelgono a maggioranza, le
+  letture discordanti diventano `scuDoubt`/`rewardDoubt` e il campo resta evidenziato. Con più letture i ritiri
+  non riconosciuti vengono scartati e mostrati come avviso.
 
 ## PORTAFOGLIO
-`web/js/shop/wallet.js`, localStorage `navcom.wallet.v1` {balance, at, log}. Il pulsante INCASSA di un
+`web/js/shop/wallet.js`, localStorage `navcom.wallet.v1` {balance, at, log}. Saldo solo a mano (niente
+lettura da foto), per browser: PC e telefono non sono sincronizzati. Il pulsante INCASSA di un
 contratto consegnato aggiunge la paga e segna il contratto `cashed`.
 
 ## NEGOZIO

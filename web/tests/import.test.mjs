@@ -3,7 +3,7 @@
 // Luoghi SINTETICI con i nomi veri di Pyro/Stanton/Nyx (le coordinate qui non servono).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMissionText, fromVision, buildProposals, matchPlace, matchCommodity, parseAmount, proposalToContract, signature, similarity } from '../js/flight/parse.js';
+import { parseMissionText, mergeRaws, fromVision, buildProposals, matchPlace, matchCommodity, parseAmount, proposalToContract, signature, similarity } from '../js/flight/parse.js';
 
 const P = (id, name, system, kind = 'station') => ({ id, name, system, kind });
 const places = [
@@ -135,4 +135,122 @@ test('doppione: stessa firma per lo stesso contratto letto due volte', () => {
   const a = proposalToContract(buildProposals(parseMissionText(PHOTO_174), { places })[0], 'a');
   const b = proposalToContract(buildProposals(parseMissionText(PHOTO_174), { places })[0], 'b');
   assert.equal(signature(a), signature(b));
+});
+
+// OCR locale (due passate con soglia adattiva) di due FOTO del monitor fatte col telefono il 20/12
+const FOTO_280 = [`ci = ———— i i
+‘Fori CC) vonco raororan
+. IMIR § + ————— ee ——————————————————— —
+\\ Pagamento N SER2
+Richiesto Trasportatore Esperto per | Scadenza Contratta hen
+Spedizione MEDIE I Prev
+DETTAGLI “= OBIETTIVI PRIMARI
+RED WIND UNEHALR. Consegna 0/7280 SCU di Carden e Ruin Stetica capre Pre
+TUCK GEN IN BUONE MANI ° vi. |
+© Raccogli Carbon de Patch City.
+Ho appena finito una comunicazione cente. H {8 :
+SOU o più piccola) in alcune località diverte pronto por essa © Raccogli Carbon da Checkmete.
+portato a un montacarichi a Ruin Station sopra Pyro Vi. © Raccogli Carbon da Endgems.
+1UDGH DI RITIRO (QUALSIASI ORDINE) A
+- Montacarichi presso Patch City al Lagrange L3 di Pyro HI © Racconti Carbon de Gealight
+- Montacarichi presso Checkmate al Lagrange Ld di Pyro ll
+- Montacarichl presso Endgame al Lagrange L3 di Pyra VI
+«= Montacarichi preseo Gaslight al Lagrange L2 di Pyra V
+Consigiiersi di dedicare qualche minuto a planificars la rotta prime
+di partire. Potrabbe farti risparmiare un po’ di cai-ourante. E non
+dimanticars di mettere in valigia un raggio i se: .. manuale da
+portare con te.
+pe “+ — Cat, — . e me i
+) | ABBANDONA | * "N CONDIVIDI TRACK
+EE ———————— e ® -
+NEY WHT PUA J oii Ning Nii Enna, ARORTAEO9UO, Re SERVIZI |... 3
+
+`, `om € ) rome raven
+1 EEE ——— pe
+3
+Pagamento nN SSR2Z
+Richiesto Trasportatore Esperto per | Scadenza Contratto ws
+oo Proposto Os Sod Wind Linshe:
+Spedizione MEDIE Co
+DETTAGLI “OBIETTIVI PRIMARI
+RED WIND ULINEHALIL Consegne 0/7280 SCU di Carben a Aula Stetica spre Pre
+1 TUO! BENI IN BUONE MANI ° vi.
+© Raccogli Carbon de Patrà City.
+Ho appena finito una comunicazione con un cliente. H {8
+SCU a più piccolo) in alcune focallth diverse pronto por sasore © Raccogli Carbon da Checkmate.
+portato a un montacarichi a Ruin Station sopra Pyro Vi. © Raccogli Carbon de Endgame.
+" UOGH! DI RITIRO (QUALSIASI ORDINE)
+. ....itacarichi presso Patch City al Lagrange L3 di Pyro Ill © Rarcsgli Carbon de Geelight.
+- Montacarich! presso Checkmate alla; - L* all
+- Montacarich! presso Endgame al Lagr N avi
+- Montacarichi preseo Gaslight al Lagrange L2 di Fyro V
+Consigliersi di dedicare quelche minuto a plenifi--~1 la retta prim
+di partire. Potrebbe farti risparmiera un’ oT
+dimenticara di mettere in valigia un raggic ood
+portsre con te.
+Lam J
+y | ABBANDONA | A = CONDIVIDI TRACI
+—_— ®
+- : 4  ———————— n
+8 " "a PS a Yo Lana E ai a Xa WS = ok A
+STUN WUT TO Gl) QUI Wy QS (AO, potion, save
+
+`];
+const FOTO_156 = [`ADIOFARI x)
+ES A tei — SEE
+Pagamento Hi 745253
+Contratto Disponibile Per
+N/A
+Proposto Da Red Wind Linshaul
+OBIETTIVI PRIMARI
+O Consegna 0/153 SCU di Carbon a Ruin Station sopra Pyre
+VL.
+è Raccogll Carbon da Megumi Refueling.
+© Raccogli Carbon da Checkmate.
+© Raccogli Carbon da Endgame. |
+EE ALE Sv) oo
+XN Yella) niennee  mretratiane © BARTAEARLIG i SERVIZI 4 VEICOLI a :
+
+`, `ADIOFARI x)
+Ce ———————— Ee am—— pe
+Pagamento ti 745.250
+Contratto Disponibile Per
+N/A
+Proposto De Red Wind Linsheu!
+OBIETTIVI PRIMARI
+© Consegne 0/158 SCU di Carbon a Ruin Station sopra Pye
+è Reccogli Carbon da Megumi Refueling.
+© Raccogli Carbon da Checkmate.
+© Raccogli Carbon da Endgame.
+i
+raf eine nee areTATIANME  BARTACOGINA ‘ SERVIZI VEICOLI . è
+
+`];
+places.push(P('patch2', 'Patch City', 'pyro'));
+
+test('foto dal telefono, due letture unite: Carbon 280 con tutti e 4 i ritiri nonostante gli errori', () => {
+  const raw = mergeRaws(FOTO_280.map(parseMissionText));
+  const [p, extra] = buildProposals(raw, { places });
+  assert.equal(extra, undefined); // le due grafie della consegna ("Ruin Stetica", "Aula Stetica") sono la stessa
+  assert.equal(p.commodity, 'Carbon');
+  assert.equal(p.totalScu, 280); // "0/7280": la barra letta come 7
+  assert.equal(p.dest.name, 'Ruin Station');
+  assert.deepEqual(p.pickups.map((x) => x.name).sort(), ['Checkmate', 'Endgame', 'Gaslight', 'Patch City']);
+  assert.ok(p.issues.some((t) => /7280/.test(t)));
+});
+
+test('foto ravvicinata: numeri letti diversi restano da controllare, mai scelti in silenzio', () => {
+  const [p] = buildProposals(mergeRaws(FOTO_156.map(parseMissionText)), { places });
+  assert.deepEqual(p.pickups.map((x) => x.name), ['Megumi Refueling', 'Checkmate', 'Endgame']);
+  assert.ok(p.issues.some((t) => /SCU letti in modi diversi/.test(t)));
+  assert.ok(p.issues.some((t) => /paga letta in modi diversi/.test(t)));
+});
+
+test('più foto della stessa missione: una aggiunge i ritiri che mancano all\'altra', () => {
+  const a = parseMissionText('Pagamento ¤ 958,250\nConsegna 0/224 SCU di Potassium a Ruin Station sopra Pyro VI.\nRaccogli Potassium da Checkmate.\nRaccogli Potassium da Dudley & Daughters.');
+  const b = parseMissionText("Raccogli Potassium da Rat's Nest.\nRaccogli Potassium da Nyx Gateway (Pyro→Nyx).");
+  const ps = buildProposals(mergeRaws([a, b]), { places });
+  assert.equal(ps.length, 1);
+  assert.deepEqual(ps[0].pickups.map((x) => x.id), ['check', 'dud', 'rat', 'nyxgw-p']);
+  assert.equal(ps[0].reward, 958250);
 });

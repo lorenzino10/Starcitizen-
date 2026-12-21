@@ -1,13 +1,13 @@
-// IMPORTA DA FOTO (dentro PIANO DI VOLO): trascini o incolli le foto/screenshot dei contratti,
-// NAVCOM legge merce, SCU, consegna, ritiri e paga, te li fa controllare e li aggiunge al piano.
-// Niente viene aggiunto senza il tuo ✓: quello che la lettura non ha capito resta evidenziato.
+// IMPORTA DA FOTO (dentro PIANO DI VOLO): fai una o piu' foto del contratto col telefono (o uno
+// screenshot), NAVCOM legge merce, SCU, consegna, ritiri e paga, te li fa controllare e li aggiunge al
+// piano. Piu' foto della stessa missione si uniscono. Niente entra nel piano senza il tuo ✓.
 import { readImage } from './flight/reader.js';
-import { buildProposals, proposalToContract, signature } from './flight/parse.js';
+import { buildProposals, proposalToContract, signature, mergeRaws } from './flight/parse.js';
 import { loadKey, saveKey, AI_MODEL } from './flight/vision.js';
-import { loadWallet, saveWallet, setBalance } from './shop/wallet.js';
 
 const n0 = (x) => Math.round(x).toLocaleString('it-IT');
 const ENGINE_KEY = 'navcom.import.engine';
+const SAME_KEY = 'navcom.import.same';
 
 /**
  * @param o.places   () => luoghi con posizione [{id,name,system,kind}]
@@ -19,39 +19,41 @@ const ENGINE_KEY = 'navcom.import.engine';
  */
 export function initImport({ $, esc, places, resolve, existing, add, newId, isActive }) {
   const box = $('fl-imp');
-  let engine = 'auto'; try { engine = localStorage.getItem(ENGINE_KEY) ?? 'auto'; } catch { /* */ }
-  const jobs = []; // {id, name, status, error, result, proposals:[{p, added, dropped}]}
+  let engine = 'locale'; let same = true;
+  try { engine = localStorage.getItem(ENGINE_KEY) === 'ai' ? 'ai' : 'locale'; same = localStorage.getItem(SAME_KEY) !== '0'; } catch { /* */ }
+  // una scheda = una missione: una o piu' foto, ognuna con le sue letture
+  const jobs = []; // {id, photos:[{name, status, error, result}], proposals:[{p, added, dropped}]}
 
   box.innerHTML = `
     <div class="fl-imp-h"><h3>📷 IMPORTA DA FOTO</h3><button type="button" class="small" id="fl-imp-x" title="Chiudi">✕</button></div>
     <label class="fl-drop" id="fl-drop" tabindex="0">
-      <b>Trascina qui le foto o gli screenshot dei contratti</b>
-      <span>oppure tocca per scegliere i file · sul PC: tasto <kbd>STAMP</kbd> nel gioco, poi <kbd>Ctrl</kbd>+<kbd>V</kbd> qui</span>
+      <b>📷 Fai la foto del contratto o scegli le foto</b>
+      <span>Avvicinati: inquadra <b>OBIETTIVI PRIMARI</b> e <b>Pagamento</b>, testo grande e dritto, senza riflessi. Se non entra tutto, fai più foto: si uniscono.</span>
+      <span class="dim">sul PC puoi anche trascinare qui le foto o incollarle con Ctrl+V</span>
       <input type="file" id="fl-imp-file" accept="image/*" multiple hidden>
     </label>
-    <div class="fl-eng" role="radiogroup" aria-label="Come leggere">
-      <label><input type="radio" name="fl-eng" value="auto"> automatica</label>
-      <label><input type="radio" name="fl-eng" value="ai"> AI (anche foto dal telefono)</label>
-      <label><input type="radio" name="fl-eng" value="locale"> locale (gratis, solo screenshot del PC)</label>
-    </div>
+    <label class="fl-same"><input type="checkbox" id="fl-same"> le foto scelte insieme sono della <b>stessa missione</b></label>
     <details class="fl-key" id="fl-key"><summary></summary>
-      <p class="hint">La lettura AI manda la foto a Claude (${esc(AI_MODEL)}) con la <b>tua</b> chiave API di <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. La chiave resta solo in questo browser, non va nel sito né nel repository. Costo indicativo: 2-5 centesimi di dollaro a foto, addebitati sul tuo account Anthropic.</p>
+      <label class="fl-same"><input type="checkbox" id="fl-ai"> usa la lettura AI invece di quella nel sito</label>
+      <p class="hint">Facoltativa. Manda la foto a Claude (${esc(AI_MODEL)}) con una <b>tua</b> chiave API di <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>: legge meglio le foto difficili, costa 2-5 centesimi di dollaro a foto. La chiave resta solo in questo browser.</p>
       <div class="row wrap"><input id="fl-key-in" type="password" autocomplete="off" placeholder="sk-ant-..." style="flex:1 1 260px"><button type="button" class="small" id="fl-key-save">SALVA</button><button type="button" class="small danger" id="fl-key-del">TOGLI</button></div>
     </details>
     <div id="fl-imp-out"></div>`;
 
   const keyState = () => {
     const k = loadKey();
-    $('fl-key').querySelector('summary').innerHTML = k ? `🔑 Chiave API Claude salvata (…${esc(k.slice(-4))})` : '🔑 Chiave API Claude per la lettura AI <span style="color:var(--amber)">(non impostata)</span>';
-    $('fl-key-in').value = '';
+    if (!k && engine === 'ai') engine = 'locale';
+    $('fl-key').querySelector('summary').textContent = engine === 'ai' ? `⚙ Lettura AI attiva (chiave …${k.slice(-4)})` : '⚙ Altre opzioni (lettura AI, facoltativa)';
+    $('fl-ai').checked = engine === 'ai'; $('fl-ai').disabled = !k;
+    $('fl-key-in').value = ''; $('fl-key-in').placeholder = k ? `chiave salvata …${k.slice(-4)}` : 'sk-ant-...';
   };
+  const setEngine = (e) => { engine = e; try { localStorage.setItem(ENGINE_KEY, e); } catch { /* */ } keyState(); };
   keyState();
-  $('fl-key-save').onclick = () => { const v = $('fl-key-in').value.trim(); if (v) { saveKey(v); keyState(); } };
-  $('fl-key-del').onclick = () => { saveKey(''); keyState(); };
-  box.querySelectorAll('input[name="fl-eng"]').forEach((r) => {
-    r.checked = r.value === engine;
-    r.onchange = () => { engine = r.value; try { localStorage.setItem(ENGINE_KEY, engine); } catch { /* */ } };
-  });
+  $('fl-key-save').onclick = () => { const v = $('fl-key-in').value.trim(); if (v) { saveKey(v); setEngine('ai'); } };
+  $('fl-key-del').onclick = () => { saveKey(''); setEngine('locale'); };
+  $('fl-ai').onchange = () => setEngine($('fl-ai').checked ? 'ai' : 'locale');
+  $('fl-same').checked = same;
+  $('fl-same').onchange = () => { same = $('fl-same').checked; try { localStorage.setItem(SAME_KEY, same ? '1' : '0'); } catch { /* */ } };
 
   const open = () => { box.hidden = false; $('fl-photo').hidden = true; };
   const close = () => { box.hidden = true; $('fl-photo').hidden = false; };
@@ -62,50 +64,69 @@ export function initImport({ $, esc, places, resolve, existing, add, newId, isAc
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); handle([...(e.dataTransfer?.files ?? [])]); });
-  // Ctrl+V di uno screenshot quando il PIANO DI VOLO e' aperto (non dentro un campo di testo)
+  // Ctrl+V di un'immagine quando il PIANO DI VOLO e' aperto
   document.addEventListener('paste', (e) => {
     if (!isActive()) return;
     const files = [...(e.clipboardData?.items ?? [])].filter((i) => i.type.startsWith('image/')).map((i) => i.getAsFile()).filter(Boolean);
     if (!files.length) return;
-    e.preventDefault(); open(); handle(files.map((f, i) => new File([f], `screenshot incollato ${new Date().toLocaleTimeString('it-IT')}${files.length > 1 ? ` (${i + 1})` : ''}.png`, { type: f.type })));
+    e.preventDefault(); open(); handle(files.map((f, i) => new File([f], `immagine incollata${files.length > 1 ? ` ${i + 1}` : ''}.png`, { type: f.type })));
   });
 
-  async function handle(files) {
+  /** Nuove foto: una missione per foto, oppure tutte nella stessa (o aggiunte a una missione esistente). */
+  async function handle(files, into = null) {
     const imgs = files.filter((f) => !f.type || f.type.startsWith('image/')); // alcuni telefoni non dicono il tipo
     if (!imgs.length) return;
-    for (const f of imgs) {
-      const job = { id: newId(), name: f.name || 'immagine', status: 'in coda', error: null, result: null, proposals: [] };
-      jobs.unshift(job); render();
-      try {
-        job.status = 'lettura…'; render();
-        job.result = await readImage(f, { engine, onProgress: (m) => { const pct = m?.progress != null ? ` ${Math.round(m.progress * 100)}%` : ''; job.status = `${statusIt(m?.status)}${pct}`; renderStatus(job); } });
-        job.proposals = job.result.contracts.flatMap((raw) => buildProposals(raw, { places: places() })).map((p) => ({ p, added: false, dropped: false }));
-        job.status = 'letto';
-      } catch (e) { job.error = e.message ?? String(e); job.status = 'errore'; console.error(e); }
-      render();
+    const groups = into ? [[into, imgs]] : same ? [[null, imgs]] : imgs.map((f) => [null, [f]]);
+    for (const [target, list] of groups) {
+      const job = target ?? { id: newId(), photos: [], proposals: [] };
+      if (!target) jobs.unshift(job);
+      const ph = list.map((f) => ({ name: f.name || 'foto', status: 'in coda', error: null, result: null }));
+      job.photos.push(...ph); render();
+      for (const [i, f] of list.entries()) {
+        const x = ph[i];
+        try {
+          x.status = 'lettura…'; renderStatus(job);
+          x.result = await readImage(f, { engine, onProgress: (m) => {
+            const pct = m?.progress != null ? ` ${Math.round(m.progress * 100)}%` : '';
+            x.status = `${statusIt(m?.status)}${m?.passes ? ` (passata ${m.pass}/${m.passes})` : ''}${pct}`; renderStatus(job);
+          } });
+          x.status = 'letta';
+        } catch (e) { x.error = e.message ?? String(e); x.status = 'errore'; console.error(e); }
+        recompute(job); render();
+      }
     }
   }
+  /** Proposte della missione da tutte le letture delle sue foto (unite). Le proposte gia' aggiunte restano. */
+  function recompute(job) {
+    const raws = job.photos.flatMap((x) => x.result?.raws ?? []);
+    const fresh = raws.length ? buildProposals(mergeRaws(raws, { places: places() }), { places: places() }) : [];
+    const kept = job.proposals.filter((x) => x.added);
+    job.proposals = [...kept, ...fresh.slice(kept.length).map((p) => ({ p, added: false, dropped: false }))];
+  }
   const statusIt = (s) => ({ 'loading tesseract core': 'carico il lettore', 'initializing tesseract': 'avvio il lettore', 'loading language traineddata': 'carico italiano e inglese', 'initializing api': 'avvio', 'recognizing text': 'leggo il testo' }[s] ?? s ?? 'lettura');
+  const jobStatus = (j) => j.photos.map((x, i) => `foto ${i + 1}: ${x.error ? `errore: ${x.error}` : x.status}`).join(' · ');
+  function renderStatus(job) { const el = box.querySelector(`[data-job="${job.id}"] .fl-job-st`); if (el) el.textContent = jobStatus(job); }
 
-  function renderStatus(job) { const el = box.querySelector(`[data-job="${job.id}"] .fl-job-st`); if (el) el.textContent = job.status; }
-
-  // ---------------------------------------------------------------- schede delle immagini
+  // ---------------------------------------------------------------- schede delle missioni
   function render() {
     const out = $('fl-imp-out');
-    out.innerHTML = jobs.map((j) => {
-      const r = j.result;
-      const cost = r?.usage ? ((r.usage.input_tokens ?? 0) * 4 + (r.usage.output_tokens ?? 0) * 20) / 1e6 : null;
-      const head = `<div class="fl-job-h">${r?.thumb ? `<img src="${r.thumb}" alt="">` : ''}<div><b>${esc(j.name)}</b><br><span class="fl-job-st ${j.error ? 'err' : 'dim'}">${esc(j.error ? `errore: ${j.error}` : j.status)}</span>
-        ${r ? `<br><small class="dim">lettura ${r.engine === 'ai' ? 'AI' : 'locale'}${cost != null ? ` · costo ≈ $${cost.toFixed(3)}` : ''}</small>` : ''}</div><button type="button" class="small" data-close="${esc(j.id)}" title="Togli dall'elenco">✕</button></div>`;
+    out.innerHTML = jobs.map((j, n) => {
+      const reads = j.photos.filter((x) => x.result);
+      const busy = j.photos.some((x) => !x.result && !x.error);
+      const usage = reads.map((x) => x.result.usage).filter(Boolean);
+      const cost = usage.length ? usage.reduce((c, u) => c + ((u.input_tokens ?? 0) * 4 + (u.output_tokens ?? 0) * 20) / 1e6, 0) : null;
+      const head = `<div class="fl-job-h"><div class="fl-thumbs">${reads.map((x) => `<img src="${x.result.thumb}" alt="">`).join('')}</div>
+        <div><b>Missione ${jobs.length - n}</b> <small class="dim">${j.photos.length} ${j.photos.length === 1 ? 'foto' : 'foto unite'}${cost != null ? ` · costo AI ≈ $${cost.toFixed(3)}` : ''}</small><br><span class="fl-job-st dim">${esc(jobStatus(j))}</span></div>
+        <button type="button" class="small" data-close="${esc(j.id)}" title="Togli dall'elenco">✕</button></div>`;
       let body = '';
-      if (r && r.wallet != null) body += `<div class="fl-wal">💰 Saldo letto: <b>${n0(r.wallet)} aUEC</b> <button type="button" class="small primary" data-wallet="${esc(j.id)}">SALVA NEL PORTAFOGLIO</button></div>`;
-      if (r && !j.proposals.length && r.wallet == null) {
-        body += r.engine === 'locale'
-          ? '<p class="fl-warn">Non ho trovato un contratto in questa immagine. Con la lettura locale servono screenshot del PC (tasto STAMP): le foto del monitor col telefono non si leggono. Prova la lettura AI.</p>'
-          : '<p class="fl-warn">In questa immagine non vedo un contratto di trasporto. Apri il contratto nel mobiGlas (scheda ACCETTATO) e rifai la foto con gli OBIETTIVI PRIMARI ben visibili.</p>';
-        if (r.text) body += `<details><summary class="dim">testo letto</summary><pre class="fl-ocr">${esc(r.text)}</pre></details>`;
+      const open = j.proposals.filter((x) => !x.dropped);
+      if (!busy && reads.length && !open.length) {
+        body += '<p class="fl-warn">Non trovo ancora la riga "Consegna … SCU di … a …". Rifai la foto più vicina agli <b>OBIETTIVI PRIMARI</b>, dritta e senza riflessi, e aggiungila qui sotto.</p>';
+        const texts = reads.flatMap((x) => x.result.texts ?? []);
+        if (texts.length) body += `<details><summary class="dim">testo letto</summary><pre class="fl-ocr">${esc(texts.join('\n-----\n'))}</pre></details>`;
       }
       body += j.proposals.map((x, i) => proposalCard(j, x, i)).join('');
+      if (!j.proposals.length || j.proposals.some((x) => !x.added && !x.dropped)) body += `<label class="fl-more">📷 aggiungi un'altra foto di questa missione<input type="file" accept="image/*" multiple hidden data-more="${esc(j.id)}"></label>`;
       return `<div class="fl-job" data-job="${esc(j.id)}">${head}${body}</div>`;
     }).join('');
     bind(out);
@@ -124,12 +145,12 @@ export function initImport({ $, esc, places, resolve, existing, add, newId, isAc
     const bad = (cond) => (cond ? ' class="bad"' : '');
     return `<form class="fl-prop" data-k="${esc(k)}" autocomplete="off">
       ${p.company || p.title ? `<div class="dim fl-prop-t">${esc([p.company, p.title].filter(Boolean).join(' · '))}</div>` : ''}
-      <div class="fl-f2"><label>Merce <input name="com" list="fl-coms" value="${esc(p.commodity)}"></label><label>SCU <input name="scu" type="number" min="1" step="1" value="${p.totalScu || ''}"${bad(!(p.totalScu > 0))}></label></div>
+      <div class="fl-f2"><label>Merce <input name="com" list="fl-coms" value="${esc(p.commodity)}"></label><label>SCU <input name="scu" type="number" min="1" step="1" value="${p.totalScu || ''}"${bad(p.scuDoubt || !(p.totalScu > 0))}></label></div>
       <label>Consegna a <input name="dest" list="fl-places" value="${esc(p.dest.name ?? '')}"${bad(!p.dest.id || !p.dest.sure)}></label>
       <div class="fl-f-lab">Ritiri</div>
       <div class="fl-prop-picks">${p.pickups.map((q) => `<div class="fl-pick"><input class="fl-pk-name" list="fl-places" value="${esc(q.name)}"${bad(!q.id || !q.sure)}><input class="fl-pk-scu" type="number" min="1" step="1" placeholder="SCU ?" value="${q.scu ?? ''}"><button type="button" class="small" data-rm>✕</button></div>`).join('')}</div>
       <button type="button" class="small" data-addpick>＋ ritiro</button>
-      <label>Paga in aUEC <input name="pay" type="number" min="0" step="1" value="${p.reward ?? ''}"></label>${p.rewardNote ? `<small class="dim">${esc(p.rewardNote)}</small>` : ''}
+      <label>Paga in aUEC <input name="pay" type="number" min="0" step="1" value="${p.reward ?? ''}"${bad(p.rewardDoubt)}></label>${p.rewardNote ? `<small class="dim">${esc(p.rewardNote)}</small>` : ''}
       ${p.issues.length ? `<ul class="fl-issues">${p.issues.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p class="ok fl-okread">✓ Letto tutto: controlla e aggiungi.</p>'}
       ${dup ? `<p class="fl-warn">Sembra già nel piano: ${esc(dup.label)} → ${esc(dup.dest?.name ?? '')}.</p>` : ''}
       <p class="err fl-prop-msg"></p>
@@ -139,11 +160,7 @@ export function initImport({ $, esc, places, resolve, existing, add, newId, isAc
 
   function bind(out) {
     out.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => { const i = jobs.findIndex((j) => j.id === b.dataset.close); if (i >= 0) jobs.splice(i, 1); render(); }; });
-    out.querySelectorAll('[data-wallet]').forEach((b) => { b.onclick = () => {
-      const j = jobs.find((x) => x.id === b.dataset.wallet); if (!j?.result?.wallet) return;
-      const w = loadWallet(); setBalance(w, j.result.wallet, 'letto da una foto del mobiGlas'); saveWallet(w);
-      b.replaceWith(Object.assign(document.createElement('span'), { className: 'ok', textContent: '✓ salvato nel portafoglio' }));
-    }; });
+    out.querySelectorAll('[data-more]').forEach((inp) => { inp.onchange = (e) => { const j = jobs.find((x) => x.id === inp.dataset.more); const f = [...e.target.files]; e.target.value = ''; if (j) handle(f, j); }; });
     out.querySelectorAll('form.fl-prop').forEach((f) => {
       const [jid, idx] = f.dataset.k.split(':'); const j = jobs.find((x) => x.id === jid); const x = j?.proposals[+idx]; if (!x) return;
       f.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => b.parentElement.remove(); });
