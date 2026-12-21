@@ -277,3 +277,20 @@ def test_cors_e_post_protetti():
         assert _j.loads(b) == {"attivi": False, "azioni": []}
     finally:
         srv.shutdown()
+
+
+def test_programma_dal_repo_dati_dal_sito(tmp_path, monkeypatch):
+    """Il ponte mostra il programma del ramo scaricato (con LIVE) e prende dal sito solo data/."""
+    import navcom_tm.ponte as P
+    chiesti = []
+    monkeypatch.setattr(P, "scarica_sito", lambda base, rel, timeout=6: chiesti.append(rel) or b"{}")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), gestore(Stato(), Registro(), None, web=True, sito="http://x/"))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        locale = open(os.path.join(P.WEB, "js", "ui-live.js"), "rb").read()
+        assert urllib.request.urlopen(base + "/js/ui-live.js").read() == locale
+        assert urllib.request.urlopen(base + "/data/destinations/market.json").read() == b"{}"
+        assert chiesti == ["data/destinations/market.json"]
+    finally:
+        srv.shutdown()

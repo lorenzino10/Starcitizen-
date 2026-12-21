@@ -317,9 +317,13 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
             return self._pagina(u.path)
 
         def _pagina(self, percorso):
-            """NAVCOM dal sito pubblicato (con i dati del giorno), copiato in cache per quando sei offline;
-            se non c'e' nemmeno la cache, i file del repo locale."""
+            """Il programma (HTML, JS, CSS) dal repo locale, cosi' il ponte mostra sempre la versione
+            del ramo scaricato (con LIVE) anche se il sito pubblicato e' piu' vecchio. I dati del
+            giorno (data/, generati ogni notte e non nel repo) dal sito pubblicato, con cache offline."""
             rel = percorso.lstrip("/") or "index.html"
+            locale = os.path.realpath(os.path.join(WEB, rel))
+            if not rel.startswith("data/") and locale.startswith(os.path.realpath(WEB) + os.sep) and os.path.isfile(locale):
+                return self._statico(percorso)
             if sito and ".." not in rel.split("/"):
                 b = scarica_sito(sito, rel)
                 if b is not None:
