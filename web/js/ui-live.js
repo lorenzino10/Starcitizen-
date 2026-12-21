@@ -294,6 +294,7 @@ export function initLive({ $, esc, live, geo, flight }) {
   const RISKY = new Set(['v_power_toggle_shields', 'v_power_toggle_thrusters']);
   let view3d = null; let meshFor = null; let meshNote = ''; let azioni = null; let armed = null; let cmdMsg = '';
   const MKEY = 'navcom.live.model';
+  const FLIP = { 'Anvil Liberator': true }; // ologrammi RSI con la prua verso -z (controllato sui motori)
   let morient = {}; try { morient = JSON.parse(localStorage.getItem(MKEY) ?? '{}'); } catch { /* */ }
   async function loadMesh(name) {
     meshFor = name ?? '';
@@ -302,7 +303,7 @@ export function initLive({ $, esc, live, geo, flight }) {
     if (name && live.on()) {
       meshNote = 'Scarico l\'ologramma ufficiale RSI sul tuo PC (la prima volta, ~5 MB)…'; renderSide();
       const b = await live.bytes(`/api/modello?nave=${encodeURIComponent(name)}`);
-      if (b) { try { const raw = decodeCTM(b); mesh = normalize(raw, { upAxis: o.up ?? null, flip: !!o.flip }); meshNote = `Ologramma RSI di ${name} (${n0(raw.triangles)} triangoli), tenuto sul tuo PC.`; } catch (e) { meshNote = `Ologramma non leggibile (${e.message ?? e}): sagoma generica.`; } }
+      if (b) { try { const raw = decodeCTM(b); mesh = normalize(raw, { upAxis: o.up ?? null, flip: o.flip ?? !!FLIP[name] }); meshNote = `Ologramma RSI di ${name} (${n0(raw.triangles)} triangoli), tenuto sul tuo PC.`; } catch (e) { meshNote = `Ologramma non leggibile (${e.message ?? e}): sagoma generica.`; } }
       else meshNote = `Nessun ologramma per ${name}: sagoma generica. Puoi mettere un file .ctm in telemetria/cache/modelli/.`;
     } else meshNote = name ? 'Ponte spento: sagoma generica.' : 'Nessuna nave: sagoma generica.';
     view3d?.setMesh(mesh ?? genericShip());
@@ -398,7 +399,7 @@ export function initLive({ $, esc, live, geo, flight }) {
     else if (t.dataset.cmd) press(t.dataset.cmd);
     else if (t.id === 'lv-m-flip' || t.id === 'lv-m-up') {
       const o = morient[meshFor] ?? {};
-      if (t.id === 'lv-m-flip') o.flip = !o.flip; else o.up = ((o.up ?? -1) + 1) % 3;
+      if (t.id === 'lv-m-flip') o.flip = !(o.flip ?? !!FLIP[meshFor]); else o.up = ((o.up ?? -1) + 1) % 3;
       morient[meshFor] = o; try { localStorage.setItem(MKEY, JSON.stringify(morient)); } catch { /* */ }
       loadMesh(meshFor || null);
     }
