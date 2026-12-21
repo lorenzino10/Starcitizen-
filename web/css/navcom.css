@@ -988,3 +988,5 @@ body.lv-cockpit .lv-cmds button { min-height: 46px; font-size: .85rem; }
   .lv-3d, .lv-canvas { min-height: 38vh; }
   .lv-nav { flex-wrap: nowrap; overflow-x: auto; } .lv-nav button { white-space: nowrap; }
 }
+.lv-two { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+@media (max-width: 520px) { .lv-two { grid-template-columns: 1fr; } .lv-two .lv-t td.dim { display: none; } }

@@ -227,10 +227,10 @@ export function initLive({ $, esc, live, geo, flight }) {
     const c = b.campioni ?? []; if (c.length < 2) return '<p class="dim">Troppo pochi campioni.</p>';
     const t1 = c.at(-1).t; const t0 = t1 - 120000; const X = (t) => (((t - t0) / 120000) * 600).toFixed(1);
     const line = (k, col, top = 1) => { const p = c.filter((s) => s[k] != null); return p.length ? `<path d="${p.map((s, i) => `${i ? 'L' : 'M'}${X(s.t)},${(150 - Math.min(1, s[k] / top) * 140).toFixed(1)}`).join('')}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/>` : ''; };
-    const vmax = Math.max(1, ...c.map((s) => s.vel ?? 0));
+    const vmax = Math.max(1, ...c.filter((s) => s.qt !== 'in_viaggio').map((s) => s.vel ?? 0)); // il quantum (migliaia di km/s) schiaccerebbe il resto
     const marks = c.filter((s) => s.eventi || (s.spie && (s.spie.hit || s.spie.misl))).map((s) => `<line x1="${X(s.t)}" x2="${X(s.t)}" y1="0" y2="150" stroke="${s.eventi ? '#fff' : '#e0505055'}" stroke-width="1"/>`).join('');
     return `<svg class="lv-box" viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="Scafo, scudi e velocità negli ultimi 2 minuti">${marks}${line('vel', '#8a9ab5', vmax)}${line('scudi', '#3fd0ff')}${line('scafo', '#3fbf7f')}</svg>
-      <div class="lv-legend"><span style="--c:#3fbf7f">scafo</span><span style="--c:#3fd0ff">scudi</span><span style="--c:#8a9ab5">velocità (max ${n0(vmax)} m/s)</span><span style="--c:#e05050">colpi/missili</span><span style="--c:#fff">eventi</span><span class="dim">−120 s … 0</span></div>`;
+      <div class="lv-legend"><span style="--c:#3fbf7f">scafo</span><span style="--c:#3fd0ff">scudi</span><span style="--c:#8a9ab5">velocità (fino a ${n0(vmax)} m/s, quantum tagliato)</span><span style="--c:#e05050">colpi/missili</span><span style="--c:#fff">eventi</span><span class="dim">−120 s … 0</span></div>`;
   }
   function boxView() {
     if (boxes === null) { loadBoxes(); return '<div class="panel"><p class="dim">Leggo la scatola nera…</p></div>'; }
