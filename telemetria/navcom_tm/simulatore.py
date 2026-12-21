@@ -36,6 +36,8 @@ class Copione:
         self.seq = 0
         # tasti della PLANCIA (solo nel simulatore cambiano qualcosa che si vede subito)
         self.tasti = {"v_lights": True, "v_toggle_all_doors": False, "v_toggle_all_doorlocks": True}
+        self.power = {"powerplants": True, "engines": True, "weapons": False, "coolers": True, "life_support": True,
+                      "gravity_generators": True, "sensors": True, "shield_generators": True, "shield_emitters": True}
 
     def frame(self, ora=None):
         ora = time.monotonic() if ora is None else ora
@@ -56,11 +58,14 @@ class Copione:
         a.vitals.thirst.current, a.vitals.thirst.max = 30, 100
         a.vitals.body_temperature.current, a.vitals.body_temperature.max = 37.0, 42
         a.vitals.heart_rate = 80
+        a.vitals.gravity, a.vitals.pressure = 1.0, 1.0
+        a.environment.external_temperature, a.environment.ambient_radiation_rate, a.environment.breathable_atmosphere = 21.5, 0.0004, True
         s = a.state
         s.player_name = "Pilota_prova"
         s.locomotion = T.ACTOR_LOCOMOTION_STATE_SEATED
         s.crew_role = T.ACTOR_CREW_ROLE_PILOT
         s.seat_name = "Pilota"
+        s.operator_mode = T.ACTOR_OPERATOR_MODE_FLIGHT
         s.uec_balance = 4_218_630 + 150_000 * k
         viaggio = self.fermo_s + 3 <= r < self.fermo_s + 3 + self.viaggio_s
         if not viaggio:
@@ -98,11 +103,29 @@ class Copione:
         v.shields.level = sum(facce) / 4
         v.shields.faces.extend(facce)
         v.master_mode.mode = T.VEHICLE_MASTER_MODE_NAVIGATION
+        v.master_mode.spooled = True
+        for nome, x in self.power.items():
+            setattr(v.power, nome, x)
+        se = v.flight.settings
+        for nome in ("ifcs_coupled", "ifcs_esp", "ifcs_gravity_compensation", "ifcs_stability", "ifcs_core", "ifcs_wind_compensation", "ifcs_speed_limiter", "ifcs_proximity_assist"):
+            getattr(se, nome).enabled = True
+            getattr(se, nome).active = nome != "ifcs_proximity_assist"
+        se.advanced_hud_enabled_nav = se.course_prediction = True
+        v.flight.state.gear = T.VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED
+        w = f.weapons
+        w.preset_index, w.preset_name = 0, "Tutte le armi"
+        for nome, pronta in (("Size 4 laser repeater", True), ("Size 4 laser repeater", True), ("Torretta Size 3", False)):
+            w.weapons.add(name=nome, is_powered=self.power["weapons"], ready_to_fire=pronta and self.power["weapons"], contained_in_preset=True)
+        w.countermeasures.add(type=T.Countermeasures.COUNTERMEASURE_TYPE_DECOY, amount=24)
+        w.countermeasures.add(type=T.Countermeasures.COUNTERMEASURE_TYPE_NOISE, amount=6)
         ins = v.flight.instruments
         fuel = max(0.05, 0.95 - 0.004e-9 * sum(DIST_M[: k % len(GIRO)]))
         ins.hydrogen_fuel = 0.74
         ins.speed = 210 if not viaggio else 0.2 * 299_792_458
         ins.heading = 147
+        ins.altitude, ins.radar_altitude, ins.vertical_speed_indicator, ins.atmospheric_density = 1840, 1210, -3.5, 0.0
+        ins.g_meter.current, ins.g_meter.max = 1.1, 3.4
+        ins.boost.reserves, ins.boost.output = 0.82, 0.0
         qt = v.quantum_travel
         if r < self.fermo_s:
             qt.state = T.QUANTUM_TRAVEL_STATE_IDLE
@@ -156,11 +179,22 @@ class Servizio(api_pb2_grpc.GameTelemetryServiceServicer):
               ("v_power_set_thrusters_off", "power"), ("v_power_set_weapons_on", "power"), ("v_power_set_weapons_off", "power"),
               ("v_target_hail", "spaceship_target_hailing"), ("v_atc_request", "spaceship_movement"),
               ("v_atc_loading_area_request", "spaceship_movement"), ("v_toggle_docking_request", "spaceship_docking"),
-              ("v_toggle_qdrive_engagement", "spaceship_quantum")]
+              ("v_toggle_qdrive_engagement", "spaceship_quantum"), ("v_master_mode_set_nav", "spaceship_movement"),
+              ("v_master_mode_set_scm", "spaceship_movement"), ("v_master_mode_cycle", "spaceship_movement"),
+              ("v_ifcs_wind_compensation_toggle", "spaceship_movement"), ("v_ifcs_stability_toggle", "spaceship_movement"),
+              ("v_ifcs_toggle_esp", "spaceship_movement"), ("v_ifcs_gravity_compensation_toggle", "spaceship_movement"),
+              ("v_ifcs_vector_decoupling_toggle", "spaceship_movement"), ("v_flight_advanced_hud_toggle", "spaceship_movement"),
+              ("v_light_amplification_toggle", "seat_general"), ("v_set_flight_mode", "seat_general"), ("v_set_guns_mode", "seat_general"),
+              ("v_set_mining_mode", "seat_general"), ("v_set_scan_mode", "seat_general"), ("v_set_quantum_mode", "seat_general"),
+              ("v_toggle_mining_laser_type", "spaceship_mining"), ("v_mining_use_consumable1", "spaceship_mining"),
+              ("v_mining_use_consumable2", "spaceship_mining"), ("v_mining_use_consumable3", "spaceship_mining"),
+              ("v_jettison_volatile_cargo", "spaceship_mining"), ("v_scanning_trigger_scan", "spaceship_scanning"),
+              ("v_weapon_gimbals_state_toggle", "spaceship_weapons"), ("v_weapon_staggered_fire_toggle", "spaceship_weapons"),
+              ("toggleEquipHelmet", "player"), ("toggle_flashlight", "player"), ("visor_wipe", "player")]
 
     def ListTriggerableActions(self, request, context):
         self._ok(context)
-        return api_pb2.ListTriggerableActionsResponse(actions=[api_pb2.TriggerableAction(action_name=a, category=c, holdable=a == "v_invoke_ping") for a, c in self.AZIONI])
+        return api_pb2.ListTriggerableActionsResponse(actions=[api_pb2.TriggerableAction(action_name=a, category=c, holdable=a in ("v_invoke_ping", "v_scanning_trigger_scan")) for a, c in self.AZIONI])
 
     def TriggerGameAction(self, request, context):
         self._ok(context)
@@ -169,6 +203,17 @@ class Servizio(api_pb2_grpc.GameTelemetryServiceServicer):
             return api_pb2.TriggerGameActionResponse(status=api_pb2.TRIGGER_GAME_ACTION_STATUS_UNKNOWN_ACTION)
         if a in self.copione.tasti:
             self.copione.tasti[a] = not self.copione.tasti[a]
+        pw = self.copione.power
+        if a in ("v_flightready", "v_power_set_on"):
+            for k in pw:
+                pw[k] = True
+        elif a == "v_power_set_off":
+            for k in pw:
+                pw[k] = False
+        elif a.startswith("v_power_set_"):
+            _, _, _, cosa, su = a.split("_")
+            for k in {"shields": ("shield_generators", "shield_emitters"), "thrusters": ("engines",), "weapons": ("weapons",)}.get(cosa, ()):
+                pw[k] = su == "on"
         return api_pb2.TriggerGameActionResponse(status=api_pb2.TRIGGER_GAME_ACTION_STATUS_OK, message=f"{a} (simulato)")
 
 

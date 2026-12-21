@@ -1005,3 +1005,21 @@ body.lv-cockpit .lv-pl.noholo { min-height: calc(100dvh - 12px); }
 .lv-pwrow span { flex: 1; } .lv-pwrow b { min-width: 72px; }
 .lv-cmds.lv-big { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
 .lv-cmds.lv-big button { padding: 14px; font-size: .95rem; text-align: left; }
+/* plancia a pagine: barre, chip delle assistenze */
+.lv-pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.lv-pages button { padding: 10px 6px; }
+.lv-page { min-height: 120px; }
+.lv-meter { display: grid; grid-template-columns: 92px 1fr 110px; align-items: center; gap: 8px; margin: 6px 0; font-size: .8rem; }
+.lv-meter span { color: var(--dim); letter-spacing: .08em; } .lv-meter em { font-style: normal; text-align: right; }
+.lv-meter i { height: 12px; border-radius: 6px; background: rgba(63, 208, 255, .1); overflow: hidden; }
+.lv-meter i b { display: block; height: 100%; background: var(--green, #3fe08a); }
+.lv-meter.bad i b { background: var(--red, #ff5a5a); } .lv-meter.bad em { color: var(--red, #ff5a5a); }
+.lv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lv-chip { font: inherit; font-size: .78rem; padding: 6px 10px; border-radius: 14px; border: 1px solid var(--line); background: transparent; color: var(--dim); }
+.lv-chip.ok { color: var(--green); border-color: rgba(63, 224, 138, .5); }
+button.lv-chip { cursor: pointer; } button.lv-chip:hover { border-color: var(--accent, #3fd0ff); }
+.lv-side .lv-big { font-size: 1.15rem; margin: 4px 0; }
+.lv-page .lv-grid4 { margin: 8px 0; }
+.lv-cmds.lv-ready { display: block; }
+.lv-ready .lv-readybtn { display: block; width: 100% !important; max-width: none; }
+body.lv-cockpit .lv-cmds.lv-ready { display: block; }

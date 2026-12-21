@@ -332,5 +332,10 @@ export function initFlight({ $, esc, geo, home, live = null }) {
   return {
     show: () => { if (!geoReady) waitGeo(); else render(); }, openImport: () => importer.open(),
     planMeters: () => (plan && !plan.error ? plan.meters : null), shipName: () => S.ship?.name ?? null, timing,
+    // prossima tappa del PIANO DI VOLO, per la plancia LIVE
+    nextStep: () => {
+      const st = plan && !plan.error ? plan.steps?.[0] : null; if (!st) return null;
+      return { name: placeName(st.place), steps: plan.steps.length, load: st.load.reduce((n, x) => n + x.scu, 0), unload: st.unload.reduce((n, x) => n + x.scu, 0) };
+    },
   };
 }

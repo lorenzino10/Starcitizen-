@@ -287,20 +287,41 @@ export function initLive({ $, esc, live, geo, flight }) {
 
   // ---------------------------------------------------------------- plancia
   const SPIE = { pwr: 'PWR', wpn: 'WPN', thr: 'THR', shld: 'SHLD', cool: 'COOL', qdrv: 'QDRV', radr: 'RADR', prox: 'PROX', hit: 'HIT', misl: 'MISL' };
-  const TASTI = [['v_lights', '💡 Luci'], ['v_toggle_all_doors', '🚪 Porte'], ['v_toggle_all_doorlocks', '🔒 Blocco porte'], ['v_toggle_landing_system', '🛬 Carrello'],
-    ['v_vtol_toggle', 'VTOL'], ['v_ifcs_speed_limiter_toggle', 'Limitatore'], ['v_ifcs_proximity_assist_toggle', 'Assist. prossimità'], ['v_ifcs_toggle_gforce_safety', 'G-safe'],
-    ['v_ifcs_vector_decoupling_toggle', 'Decoupled'], ['v_master_mode_set_nav', 'Modo NAV'], ['v_master_mode_set_scm', 'Modo SCM'], ['v_invoke_ping', '📡 Ping radar'],
-    ['v_toggle_qdrive_engagement', '⚠ Quantum']];
+  // ALTRO: i comandi che non stanno in una pagina sola
+  const TASTI = [['v_lights', '💡 Luci'], ['v_open_all_doors', '🚪 Apri porte'], ['v_close_all_doors', '🚪 Chiudi porte'], ['v_lock_all_doors', '🔒 Blocca porte'],
+    ['v_unlock_all_doors', '🔓 Sblocca porte'], ['v_toggle_all_doors', '🚪 Porte (cambia)'], ['v_toggle_all_doorlocks', '🔒 Blocco (cambia)'],
+    ['v_lock_all_ports', '🔒 Blocca boccaporti'], ['v_unlock_all_ports', '🔓 Sblocca boccaporti'], ['v_invoke_ping', '📡 Ping radar'],
+    ['mobiglas', '📱 mobiGlas'], ['v_starmap', '🗺 Mappa stellare'], ['v_enter_remote_turret_1', 'Torretta 1'], ['v_enter_remote_turret_2', 'Torretta 2'],
+    ['v_enter_remote_turret_3', 'Torretta 3'], ['v_ifcs_reset_gmeter_max', 'Azzera G max']];
+  // NAVE: assistenze di volo (stato dal gioco -> tasto che lo cambia)
+  const ASSIST = [['coupled', 'Coupled', 'v_ifcs_vector_decoupling_toggle'], ['esp', 'ESP', 'v_ifcs_toggle_esp'], ['gravita', 'Comp. gravità', 'v_ifcs_gravity_compensation_toggle'],
+    ['vento', 'Comp. vento', 'v_ifcs_wind_compensation_toggle'], ['stabilita', 'Stabilità', 'v_ifcs_stability_toggle'], ['gsafe', 'G-safe', 'v_ifcs_toggle_gforce_safety'],
+    ['limiter', 'Limitatore', 'v_ifcs_speed_limiter_toggle'], ['prossimita', 'Assist. prossimità', 'v_ifcs_proximity_assist_toggle'], ['atterraggio', 'Assist. atterraggio', null],
+    ['comando', 'Command', 'v_ifcs_command_toggle'], ['core', '⚠ IFCS core', 'v_ifcs_core_toggle'], ['cruise', 'Cruise', null], ['visione_notturna', 'Visione notturna', 'v_light_amplification_toggle']];
+  const NAVCMD = [['v_master_mode_set_nav', 'Modo NAV'], ['v_master_mode_set_scm', 'Modo SCM'], ['v_master_mode_cycle', '⇄ Cambia modo'], ['v_set_quantum_mode', '⚡ Modalità quantum'],
+    ['v_toggle_qdrive_engagement', '⚠ Salta in quantum'], ['v_toggle_landing_system', '🛬 Carrello'], ['v_vtol_toggle', 'VTOL'], ['v_transform_cycle', 'Trasforma'],
+    ['v_flight_advanced_hud_toggle', 'HUD avanzato'], ['v_lights', '💡 Luci'], ['v_atc_request', '🛬 ATC']];
   // ENERGIA: i 9 interruttori che il gioco manda, e i comandi on/off che accetta (le barre 6/24 no: il gioco non le espone)
   const PW = { powerplants: 'Generatori', engines: 'Motori', weapons: 'Armi', shield_generators: 'Generatori scudi', shield_emitters: 'Emettitori scudi',
     coolers: 'Raffreddamento', life_support: 'Supporto vitale', gravity_generators: 'Gravità', sensors: 'Sensori' };
   const PWSET = [['engines', 'thrusters', 'Motori'], ['shield_generators', 'shields', 'Scudi'], ['weapons', 'weapons', 'Armi']];
   const COMMS = [['v_target_hail', '📞 Chiama il bersaglio (hail)'], ['v_atc_request', '🛬 Chiedi atterraggio / hangar'],
-    ['v_atc_loading_area_request', '📦 Chiedi area di carico'], ['v_toggle_docking_request', '🔗 Richiesta di attracco']];
-  const LABEL = Object.fromEntries([...TASTI, ...COMMS, ['v_flightready', 'Accendi tutto'], ['v_power_set_on', 'Tutto acceso'], ['v_power_set_off', 'Tutto spento'],
-    ...PWSET.flatMap(([, a, l]) => [[`v_power_set_${a}_on`, `${l} accesi`], [`v_power_set_${a}_off`, `${l} spenti`]])]);
-  const RISKY = new Set(['v_power_set_off', 'v_power_set_shields_off', 'v_power_set_thrusters_off', 'v_toggle_qdrive_engagement', 'v_power_toggle_shields', 'v_power_toggle_thrusters']);
-  let page = 'tasti'; try { page = localStorage.getItem('navcom.live.page') || 'tasti'; } catch { /* */ }
+    ['v_atc_loading_area_request', '📦 Chiedi area di carico'], ['v_toggle_docking_request', '🔗 Richiesta di attracco'], ['foip_cyclechannel', '🎙 Cambia canale voce']];
+  const ARMICMD = [['v_set_guns_mode', '🎯 Modalità armi'], ['v_weapon_gimbals_state_toggle', 'Gimbal blocca/sblocca'], ['v_weapon_staggered_fire_toggle', 'Fuoco sfalsato'],
+    ['v_weapon_pip_toggle_lead_lag', 'Mirino lead/lag'], ['v_weapon_pip_combination_type_toggle', 'Mirino unico/per arma']];
+  const MINECMD = [['v_set_mining_mode', '⛏ Modalità mining'], ['v_toggle_mining_laser_type', 'Cambia tipo di laser'], ['v_mining_use_consumable1', 'Consumabile 1'],
+    ['v_mining_use_consumable2', 'Consumabile 2'], ['v_mining_use_consumable3', 'Consumabile 3'], ['v_mining_use_permanent_modifier', 'Modificatore fisso'],
+    ['v_set_scan_mode', '🔍 Modalità scansione'], ['v_scanning_trigger_scan', '📡 Scansiona (tiene 1,5 s)', 1500], ['v_inc_scan_focus_level', 'Fuoco scansione +'],
+    ['v_dec_scan_focus_level', 'Fuoco scansione −'], ['v_invoke_ping', '📡 Ping (tiene 1,5 s)', 1500], ['v_jettison_volatile_cargo', '⚠ SGANCIA CARICO INSTABILE']];
+  const BODYCMD = [['toggleEquipHelmet', '⛑ Casco'], ['toggle_flashlight', '🔦 Torcia'], ['visor_wipe', '🧽 Pulisci visiera'], ['pc_pit_inventory', '🎒 Inventario'], ['mobiglas', '📱 mobiGlas']];
+  const HOLD = Object.fromEntries(MINECMD.filter((x) => x[2]).map(([k, , h]) => [k, h]));
+  const LABEL = Object.fromEntries([...TASTI, ...NAVCMD, ...COMMS, ...ARMICMD, ...MINECMD, ...BODYCMD, ...ASSIST.filter((x) => x[2]).map(([, l, k]) => [k, l]),
+    ['v_flightready', 'Accendi tutto'], ['v_power_set_on', 'Tutto acceso'], ['v_power_set_off', 'Tutto spento'],
+    ...PWSET.flatMap(([, a, l]) => [[`v_power_set_${a}_on`, `${l} accesi`], [`v_power_set_${a}_off`, `${l} spenti`]])].map(([k, l]) => [k, l]));
+  const RISKY = new Set(['v_power_set_off', 'v_power_set_shields_off', 'v_power_set_thrusters_off', 'v_toggle_qdrive_engagement', 'v_ifcs_core_toggle', 'v_jettison_volatile_cargo']);
+  const PAGES = [['nave', '🚀 NAVE'], ['energia', '⚡ ENERGIA'], ['armi', '🛡 ARMI'], ['mining', '⛏ MINING'], ['salute', '❤ SALUTE'], ['comms', '📞 COMUNIC.'], ['tasti', '🎛 ALTRO']];
+  const OPER = { nessuna: '—', volo: 'volo', armi: 'armi', torretta: 'torretta', missili: 'missili', scansione: 'scansione', mining: 'mining', quantum: 'quantum', rifornimento: 'rifornimento', salvage: 'salvage' };
+  let page = 'nave'; try { page = localStorage.getItem('navcom.live.page') || 'nave'; if (!PAGES.some(([k]) => k === page)) page = 'nave'; } catch { /* */ }
   let view3d = null; let meshFor = null; let meshNote = ''; let azioni = null; let armed = null; let cmdMsg = '';
   const MKEY = 'navcom.live.model';
   // Ologramma spento di serie (Lorenzo 21/12: "togli ologramma"); si riaccende da ℹ in fondo alla plancia
@@ -328,39 +349,96 @@ export function initLive({ $, esc, live, geo, flight }) {
     loadMesh(live.get().vista?.nave?.nome ?? flight?.shipName?.());
   }
   async function loadAzioni() { const r = await live.api('/api/azioni'); azioni = r.data ?? { attivi: false, azioni: [] }; renderSide(); }
+  // ---- pagine della plancia (una alla volta, come gli schermi in nave)
+  const bar = (x, lab, txt, cls = '') => `<div class="lv-meter ${cls}"><span>${lab}</span><i><b style="width:${x == null ? 0 : Math.max(0, Math.min(100, x * 100))}%"></b></i><em>${txt}</em></div>`;
+  const cell = (lab, val, sub = '', cls = '') => `<div><small>${lab}</small><b class="lv-num ${cls}">${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const onoff = (x) => (x == null ? '—' : x ? 'ON' : 'OFF');
+  const fmtV = (x) => (x == null ? '—' : x >= 10000 ? `${n0(x / 1000)} km/s` : `${n0(x)} m/s`);
+  const fmtM = (x) => (x == null ? '—' : Math.abs(x) >= 10000 ? `${(x / 1000).toFixed(1)} km` : `${n0(x)} m`);
+  function pageNave(nave, b) {
+    const vol = nave.volo ?? {}; const qt = nave.qt; const as = vol.assist ?? {}; const hud = vol.hud ?? {};
+    const next = flight?.nextStep?.();
+    const travel = qt?.stato === 'in_viaggio';
+    const asChips = ASSIST.map(([k, l, a]) => { const x = as[k]; const cls = x == null ? 'off' : x ? 'ok' : 'off';
+      return a && b.has(a) ? `<button class="lv-chip ${cls}${armed === a ? ' primary' : ''}" data-cmd="${a}" title="tocca per cambiare">${armed === a ? 'ANCORA' : `${l} ${onoff(x)}`}</button>` : `<span class="lv-chip ${cls}">${l} ${onoff(x)}</span>`; }).join('');
+    return `<div class="lv-grid lv-grid4">${cell('VELOCITÀ', fmtV(vol.velocita))}${cell('ALTITUDINE', fmtM(vol.altitudine))}${cell('QUOTA RADAR', fmtM(vol.quota_radar))}
+        ${cell('SALITA', vol.vsi == null ? '—' : `${vol.vsi > 0 ? '↑' : vol.vsi < 0 ? '↓' : ''} ${Math.abs(vol.vsi).toFixed(1)} m/s`)}
+        ${cell('PRUA', vol.prua == null ? '—' : `${n0(vol.prua)}°`)}${cell('G', vol.g == null ? '—' : vol.g.toFixed(1), vol.g_max != null ? `max ${vol.g_max.toFixed(1)}` : '')}
+        ${cell('BOOST', pct(vol.boost), vol.boost_critico ? 'CRITICO' : vol.boost_on ? 'in uso' : '', vol.boost_critico ? 'warn' : '')}
+        ${cell('ARIA FUORI', vol.atmosfera == null ? '—' : vol.atmosfera < 0.001 ? 'vuoto' : vol.atmosfera.toFixed(3), 'densità')}</div>
+      ${bar(vol.idrogeno, 'IDROGENO', pct(vol.idrogeno), vol.idrogeno != null && vol.idrogeno < 0.15 ? 'bad' : '')}${bar(vol.quantum, 'QUANTUM', pct(vol.quantum), vol.quantum != null && vol.quantum < 0.15 ? 'bad' : '')}
+      <div class="lv-grid lv-grid4">${cell('MODO', esc(nave.modo ?? '—'), nave.spool ? 'pronto' : 'in carica', nave.modo === 'STEALTH' ? 'ok' : '')}
+        ${cell('CARRELLO', esc(vol.carrello ?? '—'), vol.a_terra ? 'a terra' : 'in volo')}${cell('VTOL', esc(vol.vtol ?? '—'))}${cell('TRASFORM.', esc(vol.trasformazione ?? '—'))}</div>
+      <h4>⚡ QUANTUM · ${esc(QT[qt?.stato] ?? '—')}</h4>
+      ${qt ? `<p class="lv-big">${qt.destinazione ? `→ ${esc(qt.destinazione.nome)}` : '<span class="dim">nessuna destinazione con nome</span>'}</p>
+        <div class="lv-grid">${cell('ETA', fmtEta(qt.eta_s))}${cell('MANCANO', qt.distanza_m != null ? fmtDist(qt.distanza_m) : '—')}${cell('STATO', esc(QT[qt.stato] ?? '—'), '', travel ? 'ok' : '')}</div>
+        ${bar(qt.spool, 'SPOOL', pct(qt.spool))}${bar(qt.calibrazione, 'CALIBRAZ.', pct(qt.calibrazione))}` : '<p class="dim">—</p>'}
+      <h4>🧭 ROTTA</h4><p>${next ? `Prossima tappa del piano: <b>${esc(next.name)}</b>${next.load ? ` · carica ≈${n0(next.load)} SCU` : ''}${next.unload ? ` · scarica ≈${n0(next.unload)} SCU` : ''} <span class="dim">(${next.steps} tappe in tutto)</span>` : '<span class="dim">Nessun piano di volo attivo (🧭 PIANO DI VOLO).</span>'}</p>
+      <h4>🛩 ASSISTENZE <small class="dim">tocca per cambiare</small></h4><div class="lv-chips">${asChips}</div>
+      <p class="dim">Vento: il gioco dice solo se la compensazione è accesa, non la forza del vento. HUD avanzato ${onoff(hud.avanzato_nav || hud.avanzato_scm)}, previsione rotta ${onoff(hud.previsione_rotta)}. STEALTH non ha un tasto diretto: ci arrivi con ⇄ se la nave ce l'ha.</p>
+      <div class="lv-cmds">${NAVCMD.map(([k, l]) => b(k, l)).join('')}</div>`;
+  }
+  function pageEnergia(nave, b) {
+    const tiles = Object.entries(PW).map(([k, l]) => { const x = nave.power?.[k]; return `<span class="lv-pw ${x ? 'ok' : 'off'}">${esc(l)} ${onoff(x)}</span>`; }).join('');
+    const rows = PWSET.map(([k, a, l]) => { const x = nave.power?.[k];
+      return `<div class="lv-pwrow"><span>${esc(l)}</span><b class="${x ? 'ok' : 'warn'}">${x == null ? '—' : x ? 'ACCESI' : 'SPENTI'}</b>${x === false || x == null ? b(`v_power_set_${a}_on`, 'ACCENDI') : ''}${x !== false ? b(`v_power_set_${a}_off`, `${a === 'weapons' ? '' : '⚠ '}SPEGNI`) : ''}</div>`; }).join('');
+    return `<div class="lv-pws lv-pwall">${tiles}</div>${rows}<div class="lv-cmds">${b('v_power_set_on', '⏻ TUTTO ACCESO')}${b('v_power_set_off', '⚠ SPEGNI TUTTO')}</div>
+      <p class="dim">Le barre dell'energia (i 6/24 dello schermo in nave) il gioco non le fa muovere da fuori; raffreddamento, supporto vitale e gravità si vedono ma non hanno un comando.</p>`;
+  }
+  function pageArmi(nave, b) {
+    const a = nave.armi;
+    const list = a?.lista?.length ? `<table class="lv-t"><tbody>${a.lista.map((w) => `<tr><th scope="row">${esc(w.nome)}</th><td class="${w.accesa ? 'ok' : 'dim'}">${w.accesa ? 'accesa' : 'spenta'}</td><td class="${w.pronta ? 'ok' : 'warn'}">${w.pronta ? 'pronta' : 'non pronta'}</td><td class="dim">${w.nel_gruppo ? 'nel gruppo' : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="dim">Il gioco non manda armi adesso (non sei al posto con le armi?).</p>';
+    const cm = a?.contromisure ?? {};
+    return `<div class="lv-grid lv-grid4">${cell('DECOY', cm.decoy ?? '—', 'contro missili IR/EM', cm.decoy === 0 ? 'warn' : '')}${cell('NOISE', cm.noise ?? '—', 'contro aggancio', cm.noise === 0 ? 'warn' : '')}
+        ${cell('GRUPPO', esc(a?.gruppo ?? '—'))}${cell('GIMBAL', a ? (a.gimbal_bloccati ? 'bloccati' : 'liberi') : '—', a?.fuoco_sfalsato ? 'fuoco sfalsato' : '')}</div>
+      ${list}<div class="lv-cmds">${ARMICMD.map(([k, l]) => b(k, l)).join('')}${b(nave.power?.weapons ? 'v_power_set_weapons_off' : 'v_power_set_weapons_on', nave.power?.weapons ? 'Spegni armi' : 'Accendi armi')}</div>
+      <p class="dim">Il gioco non manda munizioni, missili rimasti, bersagli né contatti radar. I tasti non sparano: solo impostazioni.</p>`;
+  }
+  function pageMining(io, nave, b) {
+    return `<div class="lv-grid">${cell('MODALITÀ', esc(OPER[io?.operatore] ?? '—'), '', io?.operatore === 'mining' ? 'ok' : '')}${cell('ARMI/LASER', onoff(nave?.power?.weapons))}${cell('SENSORI', onoff(nave?.power?.sensors))}</div>
+      <div class="lv-cmds lv-big">${MINECMD.map(([k, l]) => b(k, l)).join('') || '<span class="dim">Il gioco non offre comandi di mining adesso: siediti al posto del laser.</span>'}</div>
+      <p class="dim">Massa, instabilità, resistenza e composizione della roccia, e la potenza del laser, il gioco non le manda fuori: restano sullo schermo in nave. Dove trovare i minerali: <button class="small" data-goto="mining">⛏ scheda MINING</button></p>`;
+  }
+  function pageSalute(io, b) {
+    const vt = io?.vitali; const am = io?.ambiente;
+    if (!vt) return '<p class="dim">Il gioco non manda ancora i dati del personaggio.</p>';
+    const g = (x) => (x && x[1] ? x[0] / x[1] : null);
+    const gv = (x, u = '') => (x ? `${n0(x[0])}${u} / ${n0(x[1])}${u}` : '—');
+    return `${bar(g(vt.salute), 'SALUTE', pct(g(vt.salute)), g(vt.salute) != null && g(vt.salute) < 0.3 ? 'bad' : '')}
+      ${bar(g(vt.ossigeno), 'OSSIGENO', pct(g(vt.ossigeno)), g(vt.ossigeno) != null && g(vt.ossigeno) < 0.25 ? 'bad' : '')}
+      ${bar(g(vt.fame), 'FAME', gv(vt.fame))}${bar(g(vt.sete), 'SETE', gv(vt.sete))}
+      <div class="lv-grid lv-grid4">${cell('TEMPERATURA', vt.temp ? `${vt.temp[0].toFixed(1)}°` : '—', 'corpo')}${cell('BATTITO', vt.battito ? `${n0(vt.battito)}` : '—', 'bpm', vt.battito > 150 ? 'warn' : '')}
+        ${cell('GRAVITÀ', vt.gravita != null ? `${vt.gravita.toFixed(2)} g` : '—')}${cell('PRESSIONE', vt.pressione != null ? vt.pressione.toFixed(2) : '—')}
+        ${cell('FUORI', am ? `${am.temp_esterna.toFixed(0)}°` : '—', 'temperatura')}${cell('ARIA', am ? (am.aria_respirabile ? 'respirabile' : 'NO') : '—', '', am && !am.aria_respirabile ? 'warn' : 'ok')}
+        ${cell('RADIAZIONI', am ? am.radiazioni.toFixed(4) : '—', '', am?.radiazioni > 0.1 ? 'warn' : '')}${cell('EBBREZZA', vt.ebbrezza ?? '—', '', vt.ebbrezza > 0 ? 'warn' : '')}</div>
+      <p>${io.armistizio ? '🛡 Zona di armistizio' : '⚔ Fuori dall\'armistizio'} · CrimeStat <b>${io.crimestat ?? 0}</b>${io.giurisdizione ? ` · ${esc(io.giurisdizione.nome)}` : ''}</p>
+      <div class="lv-cmds">${BODYCMD.map(([k, l]) => b(k, l)).join('')}</div>
+      <p class="dim">Fame e sete sono i numeri del gioco così come arrivano (come nel mobiGlas).</p>`;
+  }
+  function pagesHtml(io, nave, have, note) {
+    const b = (k, l, cls = '') => (have.has(k) ? `<button class="small${cls}${armed === k ? ' primary' : ''}" data-cmd="${k}">${armed === k ? 'PREMI ANCORA' : l}</button>` : '');
+    b.has = (k) => have.has(k);
+    const ready = have.has('v_flightready') ? 'v_flightready' : 'v_power_set_on';
+    const tabs = PAGES.map(([k, l]) => `<button class="small${page === k ? ' on' : ''}" data-page="${k}" aria-pressed="${page === k}">${l}</button>`).join('');
+    const needShip = '<p class="dim">Siediti ai comandi di una nave per questa pagina.</p>';
+    const body = page === 'salute' ? pageSalute(io, b) : page === 'mining' ? pageMining(io, nave, b) : !nave ? needShip
+      : page === 'energia' ? pageEnergia(nave, b) : page === 'armi' ? pageArmi(nave, b) : page === 'comms'
+        ? `<div class="lv-cmds lv-big">${COMMS.map(([k, l]) => b(k, l)).join('') || '<span class="dim">Il gioco non offre comandi di comunicazione adesso.</span>'}</div>
+          <p class="dim">"Chiama il bersaglio" chiama quello che hai agganciato (la stazione, come il tasto HAIL in nave). Chiamate in arrivo e risposte il gioco non le manda fuori.</p>`
+        : page === 'tasti' ? `<div class="lv-cmds">${TASTI.map(([k, l]) => b(k, l)).join('') || '<span class="dim">Nessun comando adesso.</span>'}</div>` : pageNave(nave, b);
+    return `${nave && have.size ? `<div class="lv-cmds lv-ready">${b(ready, '⏻ ACCENDI TUTTO', ' lv-readybtn')}</div>` : ''}<div class="lv-pages">${tabs}</div>
+      <div class="lv-page">${body}</div>${note || `<p class="dim lv-cmdmsg">${esc(cmdMsg) || 'Un tocco = un comando. Quelli con ⚠ vanno premuti due volte.'}</p>`}`;
+  }
   function side() {
     const v = live.get().vista; const nave = v?.nave;
-    const sh = nave?.scudi; const vol = nave?.volo; const f = sh?.facce ?? [];
+    const sh = nave?.scudi; const f = sh?.facce ?? [];
     const spie = Object.entries(SPIE).map(([k, l]) => { const x = nave?.spie?.[k]; const c = !x ? 'off' : x === 'ok' ? 'ok' : x === 'spenta' ? 'off' : x.startsWith('grave') ? 'bad' : 'warn'; return `<span class="lv-spia ${c}${x?.endsWith('lampeggia') ? ' blink' : ''}" title="${esc(x ?? '—')}">${l}</span>`; }).join('');
-    const pw = nave?.power ? Object.entries(nave.power).map(([k, x]) => `<span class="lv-pw ${x ? 'ok' : 'off'}">${esc(k)}</span>`).join('') : '';
-    const as = vol?.assist ? Object.entries(vol.assist).filter(([, x]) => x != null).map(([k, x]) => `<span class="lv-pw ${x ? 'ok' : 'off'}">${esc(k)}</span>`).join('') : '';
     const fbox = (i, lab) => `<div class="lv-face" style="--c:rgba(${shieldColor(f[i]).slice(0, 3).map((x) => Math.round(x * 255)).join(',')},1)"><small>${lab}</small><b>${pct(f[i])}</b></div>`;
-    let cmd = '';
+    let note = ''; let have = new Set();
     if (azioni === null) { if (live.on()) loadAzioni(); }
-    else if (!azioni.attivi) cmd = '<p class="dim">Tasti comando spenti. Per accenderli avvia <code>avvia_telemetria.bat comandi</code> e nel gioco metti <b>Game Telemetry Actions = Sì</b>. Ogni tasto manda <b>una</b> azione quando lo premi tu; niente di automatico.</p>';
-    else if (azioni.errore) cmd = `<p class="warn">${esc(azioni.errore)}</p>`;
-    else {
-      const have = new Set(azioni.azioni.map((a) => a.azione));
-      const b = (k, l, cls = '') => (have.has(k) ? `<button class="small${cls}${armed === k ? ' primary' : ''}" data-cmd="${k}">${armed === k ? 'PREMI ANCORA' : l}</button>` : '');
-      const ready = have.has('v_flightready') ? 'v_flightready' : 'v_power_set_on';
-      const pages = [['tasti', '🎛 TASTI'], ['energia', '⚡ ENERGIA'], ['comms', '📞 COMUNICAZIONI']]
-        .map(([k, l]) => `<button class="small${page === k ? ' on' : ''}" data-page="${k}" aria-pressed="${page === k}">${l}</button>`).join('');
-      let body = '';
-      if (page === 'energia') {
-        const tiles = Object.entries(PW).map(([k, l]) => { const x = nave?.power?.[k]; return `<span class="lv-pw ${x ? 'ok' : 'off'}">${esc(l)} ${x == null ? '—' : x ? 'ON' : 'OFF'}</span>`; }).join('');
-        const rows = PWSET.map(([k, a, l]) => { const x = nave?.power?.[k];
-          return `<div class="lv-pwrow"><span>${esc(l)}</span><b class="${x ? 'ok' : 'warn'}">${x == null ? '—' : x ? 'ACCESI' : 'SPENTI'}</b>${x === false || x == null ? b(`v_power_set_${a}_on`, 'ACCENDI') : ''}${x !== false ? b(`v_power_set_${a}_off`, `${a === 'weapons' ? '' : '⚠ '}SPEGNI`) : ''}</div>`; }).join('');
-        body = `<div class="lv-pws lv-pwall">${tiles}</div>${rows}<div class="lv-cmds">${b('v_power_set_on', '⏻ TUTTO ACCESO')}${b('v_power_set_off', '⚠ SPEGNI TUTTO')}</div>
-          <p class="dim">Le barre dell'energia (i 6/24 dello schermo in nave) il gioco non le fa muovere da fuori; raffreddamento, supporto vitale e gravità si vedono ma non hanno un comando.</p>`;
-      } else if (page === 'comms') {
-        body = `<div class="lv-cmds lv-big">${COMMS.map(([k, l]) => b(k, l)).join('') || '<span class="dim">Il gioco non offre comandi di comunicazione adesso.</span>'}</div>
-          <p class="dim">"Chiama il bersaglio" chiama quello che hai agganciato (la stazione, come il tasto HAIL in nave). Chiamate in arrivo e risposte il gioco non le manda fuori.</p>`;
-      } else {
-        body = `<div class="lv-cmds">${TASTI.map(([k, l]) => b(k, l)).join('') || '<span class="dim">Il gioco non offre comandi adesso (non sei ai comandi?).</span>'}</div>`;
-      }
-      cmd = `<div class="lv-cmds lv-ready">${b(ready, '⏻ ACCENDI TUTTO', ' lv-readybtn')}</div><div class="lv-pages">${pages}</div>${body}
-        <p class="dim lv-cmdmsg">${esc(cmdMsg) || 'Un tocco = un comando. Quelli con ⚠ vanno premuti due volte.'}</p>`;
-    }
+    else if (!azioni.attivi) note = '<p class="dim">Tasti comando spenti: si vedono i dati ma non si comanda. Per accenderli avvia NAVCOM dall\'icona (con i tasti) e nel gioco metti <b>GameTelemetryTriggerActions = Sì</b>.</p>';
+    else if (azioni.errore) note = `<p class="warn">${esc(azioni.errore)}</p>`;
+    else have = new Set(azioni.azioni.map((a) => a.azione));
     const p = live.get(); const [bc, bt] = STATO[p.collegamento] ?? ['wait', p.collegamento];
     return `<div class="lv-side-top"><h3>🚀 ${esc(nave?.nome ?? 'nessuna nave')}</h3><span class="lv-sp"></span>
       <span class="lv-badge ${p.collegamento === 'collegato' && !p.fresco ? 'wait' : bc} lv-cp-only">${esc(p.collegamento === 'collegato' && !p.fresco ? 'IN ATTESA' : bt)}</span>
@@ -369,9 +447,8 @@ export function initLive({ $, esc, live, geo, flight }) {
         <div><small>SCUDI</small><b class="lv-num">${pct(sh?.livello)}</b></div><div><small>MODO</small><b class="lv-num">${esc(nave.modo ?? '—')}</b></div></div>
       <div class="lv-faces">${fbox(0, 'ANTERIORE')}${fbox(2, 'SINISTRO')}${fbox(3, 'DESTRO')}${fbox(1, 'POSTERIORE')}</div>
       <div class="lv-spie">${spie}</div>
-      <p>Luci <b>${nave.luci ? 'accese' : 'spente'}</b> · porte <b>${nave.porte ? `${nave.porte.aperte ? 'aperte' : 'chiuse'}${nave.porte.bloccate ? ', bloccate' : ''}` : '—'}</b> · carrello <b>${esc(vol?.carrello ?? '—')}</b>${vol?.a_terra ? ' · a terra' : ''}</p>
-      ${pw && page !== 'energia' ? `<div class="lv-pws"><small>ALIMENTAZIONE</small>${pw}</div>` : ''}${as ? `<div class="lv-pws"><small>ASSISTENZE</small>${as}</div>` : ''}
-      <h4>TASTI COMANDO</h4>${cmd}` : '<p class="dim">Siediti ai comandi di una nave per vedere la plancia.</p>'}
+      <p class="lv-state">Luci <b>${nave.luci ? 'accese' : 'spente'}</b> · porte <b>${nave.porte ? `${nave.porte.aperte ? 'aperte' : 'chiuse'}${nave.porte.bloccate ? ', bloccate' : ''}` : '—'}</b> · carrello <b>${esc(nave.volo?.carrello ?? '—')}</b>${nave.volo?.a_terra ? ' · a terra' : ''}</p>` : '<p class="dim">Nessuna nave: SALUTE e MINING funzionano anche a piedi.</p>'}
+      ${pagesHtml(v?.io, nave, have, note)}
       <details class="lv-more"${moreOpen ? ' open' : ''}><summary>ℹ ologramma</summary>
       <p><label><input type="checkbox" id="lv-holo" ${holoOn ? 'checked' : ''}> mostra l'ologramma 3D della nave</label></p>${holoOn ? `<p class="dim">${esc(meshNote)} Trascina per girare, rotella o due dita per lo zoom, doppio tocco ferma la rotazione.</p>
       <p><button class="small" id="lv-m-flip">↺ gira prua</button> <button class="small" id="lv-m-up">⇅ cambia asse</button></p>
@@ -381,7 +458,7 @@ export function initLive({ $, esc, live, geo, flight }) {
   async function press(k) {
     if (RISKY.has(k) && armed !== k) { armed = k; renderSide(); setTimeout(() => { if (armed === k) { armed = null; renderSide(); } }, 3000); return; }
     armed = null; cmdMsg = 'Mando…'; renderSide();
-    const r = await live.api('/api/comando', { body: { azione: k } });
+    const r = await live.api('/api/comando', { body: HOLD[k] ? { azione: k, tenuta_ms: HOLD[k] } : { azione: k } });
     const e = r.data?.esito;
     cmdMsg = e === 'ok' ? `✓ ${LABEL[k] ?? k}` : e === 'filtered' ? 'Il gioco l\'ha bloccato adesso (menu, filmato, pilota a terra).' : e === 'rate_limited' ? 'Troppo presto, riprova.' : `Non fatto: ${r.data?.messaggio ?? e ?? r.status}`;
     renderSide();
@@ -433,6 +510,7 @@ export function initLive({ $, esc, live, geo, flight }) {
     else if (t.id === 'lv-box-save') { live.api('/api/scatola', { body: {} }).then((r) => { boxes = null; if (!r.data?.salvata) cmdMsg = ''; render(); }); }
     else if (t.dataset.box) openBox(+t.dataset.box);
     else if (t.dataset.cmd) press(t.dataset.cmd);
+    else if (t.dataset.goto) document.querySelector(`.tabs [data-tab="${t.dataset.goto}"]`)?.click();
     else if (t.dataset.page) { page = t.dataset.page; armed = null; try { localStorage.setItem('navcom.live.page', page); } catch { /* */ } renderSide(); }
     else if (t.id === 'lv-cockpit') cockpit(!cpOn, true);
     else if (t.id === 'lv-m-flip' || t.id === 'lv-m-up') {

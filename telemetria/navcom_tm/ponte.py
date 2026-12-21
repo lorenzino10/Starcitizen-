@@ -147,7 +147,7 @@ class Comandi:
         except grpc.RpcError as e:
             return {"errore": f"il gioco non da' la lista dei comandi ({e.code().name}): accendi Game Telemetry Actions nelle opzioni"}
 
-    def premi(self, azione):
+    def premi(self, azione, tenuta_ms=0):
         with self._lock:
             if time.time() - self._ultimo < self.PAUSA_S:
                 return {"esito": "troppo_veloce", "messaggio": "Un tasto alla volta."}
@@ -155,12 +155,14 @@ class Comandi:
         lista = self.azioni()
         if isinstance(lista, dict):
             return {"esito": "spento", "messaggio": lista["errore"]}
-        if azione not in {a["azione"] for a in lista}:
+        voce = next((a for a in lista if a["azione"] == azione), None)
+        if not voce:
             return {"esito": "sconosciuto", "messaggio": f"Il gioco non offre '{azione}'."}
+        tenuta = max(0, min(3000, int(tenuta_ms or 0))) if voce.get("tenibile") else 0
         try:
             with grpc.insecure_channel(self.indirizzo) as c:
                 stub, md = self._stub(c)
-                r = stub.TriggerGameAction(api_pb2.TriggerGameActionRequest(action_name=azione), metadata=md, timeout=3)
+                r = stub.TriggerGameAction(api_pb2.TriggerGameActionRequest(action_name=azione, hold_ms=tenuta or None), metadata=md, timeout=3)
             nome = api_pb2.TriggerGameActionStatus.Name(r.status).replace("TRIGGER_GAME_ACTION_STATUS_", "").lower()
             return {"esito": nome, "messaggio": r.message}
         except grpc.RpcError as e:
@@ -233,7 +235,11 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
                 return self._json({"salvata": registro.salva_ora(int(time.time() * 1000))})
             if not comandi:
                 return self._json({"esito": "spento", "messaggio": "Tasti comando spenti: avvia il ponte con 'comandi'."}, 403)
-            return self._json(comandi.premi(str(dati.get("azione") or "")[:80]))
+            try:
+                tenuta = int(dati.get("tenuta_ms") or 0)
+            except (TypeError, ValueError):
+                tenuta = 0
+            return self._json(comandi.premi(str(dati.get("azione") or "")[:80], tenuta))
 
         def do_OPTIONS(self):
             self.send_response(204)

@@ -10,6 +10,7 @@ export const GROUPS = {
   carburante: 'Carburante quantum e idrogeno, autonomia del piano',
   legge: 'CrimeStat e zona armistizio',
   viaggio: 'Arrivo del quantum, scadenza del contratto',
+  corpo: 'Salute e ossigeno del personaggio',
 };
 
 /**
@@ -50,6 +51,10 @@ export function checkAlarms(v, memo, now, ctx = {}) {
     if (qt?.stato !== 'in_viaggio' && memo.qtPrev === 'in_viaggio') memo.jump = (memo.jump ?? 0) + 1;
     memo.qtPrev = qt?.stato ?? null;
   }
+  const vt = io.vitali; const fr = (g) => (g && g[1] ? g[0] / g[1] : null);
+  const ox = fr(vt?.ossigeno); const hp = fr(vt?.salute);
+  rule('ossigeno', 'corpo', 'crit', ox != null && ox < 0.25, `Ossigeno al ${pctS(ox ?? 0)}`, 20000);
+  rule('salute', 'corpo', 'crit', hp != null && hp < 0.3, `Salute al ${pctS(hp ?? 0)}`, 30000);
   const cs = io.crimestat ?? 0;
   if (memo.cs != null && cs > memo.cs) out.push({ key: 'crimestat', group: 'legge', level: 'crit', text: `CrimeStat salito a ${cs}` });
   memo.cs = cs;

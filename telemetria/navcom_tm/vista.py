@@ -18,6 +18,12 @@ _DEPLOY = {T.VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED: "su", T.VEHICLE_COMPO
 _SPIA = {T.VehicleAnnunciator.ANNUNCIATOR_STATE_NOMINAL: "ok", T.VehicleAnnunciator.ANNUNCIATOR_STATE_OFF: "spenta",
          T.VehicleAnnunciator.ANNUNCIATOR_STATE_MINOR_FLASHING: "minore_lampeggia", T.VehicleAnnunciator.ANNUNCIATOR_STATE_MINOR_ON: "minore",
          T.VehicleAnnunciator.ANNUNCIATOR_STATE_MAJOR_FLASHING: "grave_lampeggia", T.VehicleAnnunciator.ANNUNCIATOR_STATE_MAJOR_ON: "grave"}
+_OPERATORE = {T.ACTOR_OPERATOR_MODE_INACTIVE: "nessuna", T.ACTOR_OPERATOR_MODE_FLIGHT: "volo", T.ACTOR_OPERATOR_MODE_COMBAT: "armi",
+              T.ACTOR_OPERATOR_MODE_TURRET: "torretta", T.ACTOR_OPERATOR_MODE_MISSILE: "missili", T.ACTOR_OPERATOR_MODE_SCANNING: "scansione",
+              T.ACTOR_OPERATOR_MODE_MINING: "mining", T.ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION: "quantum", T.ACTOR_OPERATOR_MODE_REFUEL: "rifornimento",
+              T.ACTOR_OPERATOR_MODE_SALVAGE: "salvage"}
+_TIPO = {T.VEHICLE_TYPE_SPACESHIP: "astronave", T.VEHICLE_TYPE_GROUND: "veicolo", T.VEHICLE_TYPE_GRAVLEV: "gravlev", T.VEHICLE_TYPE_BOAT: "barca"}
+_CM = {T.Countermeasures.COUNTERMEASURE_TYPE_DECOY: "decoy", T.Countermeasures.COUNTERMEASURE_TYPE_NOISE: "noise"}
 _EVENTO = {T.GameEvent.GAME_EVENT_TYPE_ACTOR_SPAWN: "spawn", T.GameEvent.GAME_EVENT_TYPE_ACTOR_DEAD: "morto",
            T.GameEvent.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT: "sali_posto", T.GameEvent.GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT: "lasci_posto",
            T.GameEvent.GAME_EVENT_TYPE_ACTOR_RESPAWN: "respawn", T.GameEvent.GAME_EVENT_TYPE_ACTOR_DOWNED: "a_terra"}
@@ -60,6 +66,8 @@ class Vista:
             v["contratto"] = self._tracciato(f.actor.state)
         if f.HasField("vehicle"):
             v["nave"] = self._nave(f.vehicle.state)
+            if f.HasField("weapons"):
+                v["nave"]["armi"] = self._armi(f.weapons)
         if f.HasField("events"):
             v["eventi"] = [_EVENTO.get(e.type, "altro") for e in f.events.events]
         if f.game.HasField("debug"):
@@ -75,6 +83,7 @@ class Vista:
             "giurisdizione": _luogo(loc.jurisdiction) if loc and loc.HasField("jurisdiction") else None,
             "armistizio": bool(loc.armistice_zone) if loc else False,
             "locomozione": _LOCO.get(s.locomotion), "ruolo": _RUOLO.get(s.crew_role), "posto": s.seat_name or None,
+            "operatore": _opt(s, "operator_mode", _OPERATORE.get),
             "vitali": {"salute": _gauge(vt.health), "ossigeno": _gauge(vt.oxygen), "fame": _gauge(vt.hunger), "sete": _gauge(vt.thirst),
                        "temp": _gauge(vt.body_temperature), "battito": _r(vt.heart_rate, 1), "gravita": _r(vt.gravity, 3),
                        "pressione": _r(vt.pressure, 3), "ebbrezza": int(vt.intoxication_level)},
@@ -106,7 +115,7 @@ class Vista:
         pw = s.power if s.HasField("power") else None
         n = {
             "nome": s.name or s.class_name, "classe": s.class_name, "costruttore": s.manufacturer or None,
-            "luci": bool(s.lights_enabled),
+            "tipo": _TIPO.get(s.type), "luci": bool(s.lights_enabled),
             "porte": {"aperte": s.doors.open_state == T.VehicleDoorState.DOOR_OPEN_STATE_OPENED,
                       "bloccate": s.doors.lock_state == T.VehicleDoorState.DOOR_LOCK_STATE_LOCKED} if s.HasField("doors") else None,
             "scafo": _opt(s, "health", lambda x: _r(x, 4)),
@@ -128,14 +137,28 @@ class Vista:
                 "g": _r(ins.g_meter.current, 2) if ins.HasField("g_meter") else None,
                 "g_max": _r(ins.g_meter.max, 2) if ins.HasField("g_meter") else None,
                 "boost": _r(ins.boost.reserves), "boost_on": bool(ins.boost.engaged),
+                "boost_uscita": _r(ins.boost.output), "boost_critico": bool(ins.boost.critical),
+                "atmosfera": _r(ins.atmospheric_density, 4), "trasformazione": _opt(st, "transformation", _DEPLOY.get),
                 "assist": {"coupled": _avail(se.ifcs_coupled), "cruise": _avail(se.ifcs_cruise_mode), "limiter": _avail(se.ifcs_speed_limiter),
-                           "gsafe": _avail(se.ifcs_g_safe), "prossimita": _avail(se.ifcs_proximity_assist), "visione_notturna": bool(se.flight_light_amplification)},
+                           "gsafe": _avail(se.ifcs_g_safe), "prossimita": _avail(se.ifcs_proximity_assist), "visione_notturna": bool(se.flight_light_amplification),
+                           "esp": _avail(se.ifcs_esp), "gravita": _avail(se.ifcs_gravity_compensation), "stabilita": _avail(se.ifcs_stability),
+                           "core": _avail(se.ifcs_core), "vento": _avail(se.ifcs_wind_compensation), "comando": _avail(se.ifcs_command_behaviour),
+                           "atterraggio": _avail(se.ifcs_proximity_assist_landing)},
+                "hud": {"avanzato_scm": bool(se.advanced_hud_enabled_scm), "avanzato_nav": bool(se.advanced_hud_enabled_nav),
+                        "etichette": bool(se.advanced_hud_labels), "previsione_rotta": bool(se.course_prediction)},
             }
         if qt:
             n["qt"] = {"stato": _QT.get(qt.state), "spool": _r(qt.spool_ratio, 3), "calibrazione": _r(qt.calibration_ratio, 3),
                        "destinazione": _luogo(qt.destination) if qt.HasField("destination") else None,
                        "eta_s": _opt(qt, "eta_seconds", lambda x: _r(x, 1)), "distanza_m": _opt(qt, "remaining_distance_m", lambda x: round(x))}
         return n
+
+    def _armi(self, w):
+        st = w.settings
+        return {"gruppo": w.preset_name or None, "gruppo_n": int(w.preset_index),
+                "lista": [{"nome": x.name, "accesa": bool(x.is_powered), "pronta": bool(x.ready_to_fire), "nel_gruppo": bool(x.contained_in_preset)} for x in w.weapons],
+                "contromisure": {_CM.get(c.type, "altro"): int(c.amount) for c in w.countermeasures},
+                "gimbal_bloccati": bool(st.gimbals_locked), "fuoco_sfalsato": bool(st.staggered_fire)}
 
     def _debug(self, d):
         net = d.network if d.HasField("network") else None
