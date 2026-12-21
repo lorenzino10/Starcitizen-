@@ -331,9 +331,12 @@ export function initLive({ $, esc, live, geo, flight }) {
     else {
       const have = new Set(azioni.azioni.map((a) => a.azione));
       const btn = TASTI.filter(([k]) => have.has(k)).map(([k, l]) => `<button class="small${armed === k ? ' primary' : ''}" data-cmd="${k}">${armed === k ? 'PREMI ANCORA' : l}</button>`).join('');
-      cmd = `<div class="lv-cmds">${btn || '<span class="dim">Il gioco non offre comandi adesso (non sei ai comandi?).</span>'}</div><p class="dim">${esc(cmdMsg)} Quelli con ⚠ vanno premuti due volte.</p>`;
+      cmd = `<div class="lv-cmds">${btn || '<span class="dim">Il gioco non offre comandi adesso (non sei ai comandi?).</span>'}</div><p class="dim lv-cmdmsg">${esc(cmdMsg) || 'Quelli con ⚠ vanno premuti due volte.'}</p>`;
     }
-    return `<h3>🚀 ${esc(nave?.nome ?? 'nessuna nave')}</h3>
+    const p = live.get(); const [bc, bt] = STATO[p.collegamento] ?? ['wait', p.collegamento];
+    return `<div class="lv-side-top"><h3>🚀 ${esc(nave?.nome ?? 'nessuna nave')}</h3><span class="lv-sp"></span>
+      <span class="lv-badge ${p.collegamento === 'collegato' && !p.fresco ? 'wait' : bc} lv-cp-only">${esc(p.collegamento === 'collegato' && !p.fresco ? 'IN ATTESA' : bt)}</span>
+      <button class="small lv-cpbtn" id="lv-cockpit" title="Solo la plancia, a tutto schermo: per tablet e telefono">${cpOn ? '✕ ESCI' : '⛶ SOLO PLANCIA'}</button></div>
       ${nave ? `<div class="lv-grid"><div><small>SCAFO</small><b class="lv-num" style="color:rgb(${healthColor(nave.scafo).map((x) => Math.round(x * 255)).join(',')})">${pct(nave.scafo)}</b></div>
         <div><small>SCUDI</small><b class="lv-num">${pct(sh?.livello)}</b></div><div><small>MODO</small><b class="lv-num">${esc(nave.modo ?? '—')}</b></div></div>
       <div class="lv-faces">${fbox(0, 'ANTERIORE')}${fbox(2, 'SINISTRO')}${fbox(3, 'DESTRO')}${fbox(1, 'POSTERIORE')}</div>
@@ -341,8 +344,9 @@ export function initLive({ $, esc, live, geo, flight }) {
       <p>Luci <b>${nave.luci ? 'accese' : 'spente'}</b> · porte <b>${nave.porte ? `${nave.porte.aperte ? 'aperte' : 'chiuse'}${nave.porte.bloccate ? ', bloccate' : ''}` : '—'}</b> · carrello <b>${esc(vol?.carrello ?? '—')}</b>${vol?.a_terra ? ' · a terra' : ''}</p>
       ${pw ? `<div class="lv-pws"><small>ALIMENTAZIONE</small>${pw}</div>` : ''}${as ? `<div class="lv-pws"><small>ASSISTENZE</small>${as}</div>` : ''}
       <h4>TASTI COMANDO</h4>${cmd}` : '<p class="dim">Siediti ai comandi di una nave per vedere la plancia.</p>'}
-      <p class="dim">${esc(meshNote)} Trascina per girare, rotella per lo zoom, doppio clic ferma la rotazione. <button class="small" id="lv-m-flip">↺ gira prua</button> <button class="small" id="lv-m-up">⇅ cambia asse</button></p>
-      <p class="dim">Il gioco manda uno scafo solo (non i singoli pezzi) e 4 facce di scudo: l'ologramma è colorato con quelli.</p>`;
+      <details class="lv-more"${moreOpen ? ' open' : ''}><summary>ℹ ologramma</summary><p class="dim">${esc(meshNote)} Trascina per girare, rotella o due dita per lo zoom, doppio tocco ferma la rotazione.</p>
+      <p><button class="small" id="lv-m-flip">↺ gira prua</button> <button class="small" id="lv-m-up">⇅ cambia asse</button></p>
+      <p class="dim">Il gioco manda uno scafo solo (non i singoli pezzi) e 4 facce di scudo: l'ologramma è colorato con quelli.</p></details>`;
   }
   function renderSide() { const el = $('lv-side'); if (el && view === 'plancia') el.innerHTML = side(); }
   async function press(k) {
@@ -362,12 +366,14 @@ export function initLive({ $, esc, live, geo, flight }) {
       pending = false;
       if (!$('tab-live')?.classList.contains('active')) return;
       const p = live.get();
+      document.body.classList.toggle('lv-cockpit', cpOn && view === 'plancia');
       if (!$('lv-h')) {
         box.innerHTML = `<div id="lv-h"></div><nav class="lv-nav" role="tablist">${VIEWS.map(([k, l]) => `<button role="tab" data-lv="${k}">${l}</button>`).join('')}</nav>
           <div id="lv-v"></div><div id="lv-pl" class="lv-pl" hidden><div id="lv-3d" class="panel lv-3d"></div><div id="lv-side" class="panel lv-side"></div></div>`;
         box.querySelector('.lv-nav').addEventListener('click', (e) => { const b = e.target.closest('[data-lv]'); if (!b) return; view = b.dataset.lv; try { localStorage.setItem('navcom.live.view', view); } catch { /* */ } if (view === 'scatola') boxes = null; if (view === 'carriera') live.refreshVisite(); render(); });
         box.addEventListener('click', onClick);
         box.addEventListener('change', onChange);
+        box.addEventListener('toggle', (e) => { if (e.target.classList?.contains('lv-more')) moreOpen = e.target.open; }, true);
       }
       $('lv-h').innerHTML = header(p);
       for (const b of box.querySelectorAll('[data-lv]')) b.setAttribute('aria-selected', String(b.dataset.lv === view));
@@ -397,6 +403,7 @@ export function initLive({ $, esc, live, geo, flight }) {
     else if (t.id === 'lv-box-save') { live.api('/api/scatola', { body: {} }).then((r) => { boxes = null; if (!r.data?.salvata) cmdMsg = ''; render(); }); }
     else if (t.dataset.box) openBox(+t.dataset.box);
     else if (t.dataset.cmd) press(t.dataset.cmd);
+    else if (t.id === 'lv-cockpit') cockpit(!cpOn, true);
     else if (t.id === 'lv-m-flip' || t.id === 'lv-m-up') {
       const o = morient[meshFor] ?? {};
       if (t.id === 'lv-m-flip') o.flip = !(o.flip ?? !!FLIP[meshFor]); else o.up = ((o.up ?? -1) + 1) % 3;
@@ -404,6 +411,19 @@ export function initLive({ $, esc, live, geo, flight }) {
       loadMesh(meshFor || null);
     }
   }
+  // SOLO PLANCIA: niente menu di NAVCOM, la plancia riempie lo schermo (tablet sul cruscotto, Honor aperto)
+  function cockpit(on, user = false) {
+    cpOn = on;
+    try { localStorage.setItem('navcom.live.cockpit', on ? '1' : '0'); } catch { /* */ }
+    if (user) {
+      try { if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen?.(); } catch { /* */ }
+      try { if (on) navigator.wakeLock?.request('screen').catch(() => {}); } catch { /* */ } // lo schermo non si spegne
+    }
+    if (on && view !== 'plancia') { view = 'plancia'; try { localStorage.setItem('navcom.live.view', view); } catch { /* */ } }
+    render();
+  }
+  let cpOn = false; let moreOpen = false;
+  try { cpOn = localStorage.getItem('navcom.live.cockpit') === '1'; if (cpOn) view = 'plancia'; } catch { /* */ }
   function onChange(e) {
     const t = e.target;
     if (t.id === 'lv-a-voice') A.voice = t.checked; else if (t.id === 'lv-a-beep') A.beep = t.checked; else if (t.dataset.ag) A.groups[t.dataset.ag] = t.checked; else return;

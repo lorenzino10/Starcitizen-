@@ -168,9 +168,19 @@ export function createShipView(canvas, state) {
   let hull = null; let size = [1, 0.5, 2];
   let yaw = 0.7; let pitch = 0.35; let dist = 4.2; let drag = null; let spin = true; let raf = 0; let lastH = null; let flash = 0;
   const t0 = performance.now();
-  canvas.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY, yaw, pitch]; spin = false; canvas.setPointerCapture(e.pointerId); });
-  canvas.addEventListener('pointermove', (e) => { if (!drag) return; yaw = drag[2] - (e.clientX - drag[0]) * 0.01; pitch = Math.max(-1.3, Math.min(1.3, drag[3] + (e.clientY - drag[1]) * 0.01)); });
-  canvas.addEventListener('pointerup', () => { drag = null; });
+  const touches = new Map(); let pinch = null; // due dita = zoom (tablet, Honor)
+  const gap = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  canvas.addEventListener('pointerdown', (e) => {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); spin = false;
+    if (touches.size === 2) { pinch = [gap(), dist]; drag = null; } else drag = [e.clientX, e.clientY, yaw, pitch];
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && touches.size === 2) { dist = Math.max(2.2, Math.min(9, pinch[1] * pinch[0] / Math.max(1, gap()))); return; }
+    if (!drag) return; yaw = drag[2] - (e.clientX - drag[0]) * 0.01; pitch = Math.max(-1.3, Math.min(1.3, drag[3] + (e.clientY - drag[1]) * 0.01));
+  });
+  const up = (e) => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; if (!touches.size) drag = null; };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); dist = Math.max(2.2, Math.min(9, dist * (1 + Math.sign(e.deltaY) * 0.1))); }, { passive: false });
   canvas.addEventListener('dblclick', () => { spin = !spin; });
 
@@ -184,7 +194,7 @@ export function createShipView(canvas, state) {
     if (lastH != null && s.scafo != null && s.scafo < lastH - 0.005) flash = 1; // colpo: lampo rosso
     lastH = s.scafo ?? lastH; flash *= 0.93;
     if (spin) yaw += 0.003;
-    const { eye, m: v } = view(yaw, pitch, dist);
+    const { eye, m: v } = view(yaw, pitch, dist * Math.max(1, 1.3 / (w / h))); // schermo stretto (Honor, tablet in piedi): allontana
     const mvp = mul(persp(0.75, w / h, 0.1, 50), v);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

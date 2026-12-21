@@ -961,3 +961,30 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 .lv-hl { color: var(--amber); }
 #lv-v .warn, #lv-v .ok, #lv-side .warn:not(.lv-spia) { border: 0; background: none; padding: 0; box-shadow: none; }
 #lv-v .warn, #lv-side .warn:not(.lv-spia) { color: var(--amber); } #lv-v .ok { color: var(--green); }
+
+/* PLANCIA su ogni schermo: monitor, tablet (TECLAST P50 ~960x600), Honor Magic V5 aperto e chiuso */
+.lv-3d, .lv-canvas { min-height: clamp(260px, 58vh, 760px); }
+.lv-side-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .lv-side-top h3 { margin: 0; }
+.lv-cp-only { display: none; }
+.lv-more summary { cursor: pointer; color: var(--dim); font-size: .8rem; margin-top: 10px; }
+.lv-cmds button { min-height: 36px; }
+@media (pointer: coarse) { .lv-cmds button { min-height: 44px; } .lv-nav button { min-height: 40px; } }
+body.lv-cockpit .topbar, body.lv-cockpit .tabs, body.lv-cockpit #banner, body.lv-cockpit #footer,
+body.lv-cockpit #lv-h, body.lv-cockpit .lv-nav { display: none !important; }
+body.lv-cockpit main { padding: 6px; }
+body.lv-cockpit .lv-cp-only { display: inline-block; }
+body.lv-cockpit .lv-pl { height: calc(100dvh - 12px); grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: 8px; }
+body.lv-cockpit .lv-3d, body.lv-cockpit .lv-canvas { min-height: 0; height: 100%; }
+body.lv-cockpit .lv-side { overflow-y: auto; padding: 10px 12px; }
+body.lv-cockpit .lv-side .lv-num { font-size: 1.6rem; }
+body.lv-cockpit .lv-cmds { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+body.lv-cockpit .lv-cmds button { min-height: 46px; font-size: .85rem; }
+@media (max-aspect-ratio: 1/1) {
+  body.lv-cockpit .lv-pl { grid-template-columns: 1fr; grid-template-rows: 42dvh minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .lv-faces { grid-template-columns: repeat(2, 1fr); }
+  .lv-spie { grid-template-columns: repeat(5, 1fr); font-size: .65rem; }
+  .lv-3d, .lv-canvas { min-height: 38vh; }
+  .lv-nav { flex-wrap: nowrap; overflow-x: auto; } .lv-nav button { white-space: nowrap; }
+}
