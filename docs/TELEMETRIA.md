@@ -39,6 +39,12 @@ Il collegamento non è cifrato (HTTP): usalo solo sul Wi-Fi di casa.
   *fatta* quando riparti in quantum (ANNULLA disponibile), avviso carburante, tempi quantum tarati
   (`flight/timing.js`, parametro `qtFactor`: mediana di durata vera / modello su ≥ 3 salti completi
   oltre 1 Gm della stessa nave, limitata a 0,5–2).
+- **PORTAFOGLIO automatico** (fase 2): ogni movimento del saldo letto dal gioco entra nel PORTAFOGLIO di
+  NEGOZIO una volta sola (`shop/wallet.js` `mergeGameMoves`, chiave `gid` = id della riga del ponte), con
+  il badge "📡 dal gioco". Con il ponte acceso INCASSA nel PIANO DI VOLO segna solo *incassato*: la paga
+  è già arrivata dal saldo.
+- **CONTI** (fase 2, `live/money.js`): saldo, netto della sessione e di oggi con aUEC/ora, barre degli
+  ultimi 7 giorni, contratti pagati (volte, totale, media), spese per motivo, ultimi movimenti.
 
 ## Registro (`telemetria/dati/registro.sqlite3`)
 
@@ -46,10 +52,11 @@ Il collegamento non è cifrato (HTTP): usalo solo sul Wi-Fi di casa.
 |---|---|
 | `salti` | inizio/fine, durata, nave, partenza, destinazione e arrivo vero, distanza, carburante quantum prima e dopo, completo o interrotto |
 | `visite` | ogni cambio del luogo più interno con nome (lo spazio aperto non conta) |
-| `saldo` | ogni cambio del saldo aUEC (per la fase 2: portafoglio automatico) |
+| `saldo` | ogni cambio del saldo aUEC con delta e **motivo dedotto**: `paga contratto: <titolo>` se il contratto tracciato si chiude o sparisce entro 2 minuti, `rifornimento`/`riparazione` se carburante (+2%) o scafo (+1%) salgono entro 2 minuti dalla spesa, altrimenti `entrata`/`spesa` |
+| `sessioni` | periodi di gioco col ponte acceso (una pausa di oltre 10 minuti apre una sessione nuova), saldo a inizio e fine |
 
 API del ponte: `/api/stato`, `/api/flusso` (Server-Sent Events, 1–20 Hz), `/api/salti`, `/api/visite`,
-`/api/saldo`.
+`/api/saldo`, `/api/sessioni`.
 
 ## Limiti (dal gioco, non da NAVCOM)
 

@@ -3,7 +3,7 @@
 // data di ogni segnalazione. Il saldo lo scrivi tu e si aggiorna quando
 // incassi la paga di un contratto nel PIANO DI VOLO.
 import { buildShop, shopView, groupCounts, SHOP_GROUPS } from './shop/catalog.js';
-import { loadWallet, saveWallet, setBalance, addMoney, undoLast } from './shop/wallet.js';
+import { loadWallet, saveWallet, setBalance, addMoney, undoLast, fromGame } from './shop/wallet.js';
 import { SHIPS } from './flight/drives.js';
 
 const n0 = (x) => Math.round(x).toLocaleString('it-IT');
@@ -25,7 +25,7 @@ export function initShop({ $, esc, dest, openShopTerminal }) {
     const b = W.balance;
     const last = W.log.slice(-5).reverse();
     $('sh-wallet').innerHTML = `
-      <div class="sh-bal"><span class="dim">IL MIO SALDO</span><b>${b == null ? '— aUEC' : `${n0(b)} aUEC`}</b>${W.at ? `<small class="dim">aggiornato ${esc(new Date(W.at).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</small>` : ''}</div>
+      <div class="sh-bal"><span class="dim">IL MIO SALDO</span><b>${b == null ? '— aUEC' : `${n0(b)} aUEC`}</b>${fromGame(W) ? '<span class="sh-src" title="Saldo letto dal gioco con il ponte telemetria (📡 LIVE)">📡 dal gioco</span>' : ''}${W.at ? `<small class="dim">aggiornato ${esc(new Date(W.at).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</small>` : ''}</div>
       <form class="sh-set" id="sh-set" autocomplete="off">
         <input id="sh-bal-in" type="number" min="0" step="1" placeholder="${b == null ? 'quanti aUEC hai? (mobiGlas → PORTAFOGLIO)' : 'nuovo saldo'}">
         <button type="submit" class="primary">SALVA SALDO</button>

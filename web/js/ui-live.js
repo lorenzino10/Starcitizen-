@@ -4,6 +4,8 @@
 import { matchPlace, fuelRate, autonomy, calibrate, speedMms, fmtEta } from './live/model.js';
 import { driveProfile, stockDriveFor } from './flight/drives.js';
 import { fmtDist } from './flight/route.js';
+import { perDay, lastSession, paidContracts, spendByReason } from './live/money.js';
+import { loadWallet, saveWallet, mergeGameMoves } from './shop/wallet.js';
 
 const pct = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`);
 const n0 = (x) => Math.round(x).toLocaleString('it-IT');
@@ -16,6 +18,9 @@ const STATO = {
 export function initLive({ $, esc, live, geo, flight }) {
   const box = $('lv-body');
   let lastSalti = null; let diaryHtml = '';
+  let lastSaldi = null; let moneyHtml = '';
+  // PORTAFOGLIO AUTOMATICO: ogni movimento letto dal ponte entra nel portafoglio di NEGOZIO.
+  live.onMoney((saldi) => { const w = loadWallet(); if (mergeGameMoves(w, saldi)) saveWallet(w); });
 
   function header(p) {
     const [cls, txt] = STATO[p.collegamento] ?? ['wait', p.collegamento];
@@ -103,6 +108,44 @@ export function initLive({ $, esc, live, geo, flight }) {
     return diaryHtml;
   }
 
+  const sign = (x) => `${x > 0 ? '+' : ''}${n0(x)}`;
+  const cls = (x) => (x > 0 ? 'ok' : x < 0 ? 'warn' : 'dim');
+  function money() {
+    const saldi = live.saldi(); const sessioni = live.sessioni();
+    if (saldi === lastSaldi && moneyHtml) return moneyHtml;
+    lastSaldi = saldi;
+    if (!saldi.length) {
+      moneyHtml = '<div class="panel lv-money"><h3>💰 CONTI</h3><p class="dim">Ancora nessun movimento: il ponte registra il saldo del gioco da solo e lo passa al PORTAFOGLIO.</p></div>';
+      return moneyHtml;
+    }
+    const days = perDay(saldi, sessioni, 7);
+    const ses = lastSession(saldi, sessioni);
+    const top = Math.max(1, ...days.map((d) => Math.abs(d.perHour ?? 0)));
+    const bars = days.map((d) => `<div class="lv-day" title="${esc(d.day)}: netto ${sign(d.net)} aUEC in ${d.hours.toFixed(1)} h">
+        <i><b class="${d.perHour < 0 ? 'neg' : ''}" style="height:${Math.round((Math.abs(d.perHour ?? 0) / top) * 100)}%"></b></i>
+        <small>${d.perHour == null ? '—' : `${n0(d.perHour / 1000)}k`}</small><span>${esc(d.day.slice(8))}/${esc(d.day.slice(5, 7))}</span></div>`).join('');
+    const today = days.at(-1);
+    const week0 = Date.now() - 7 * 864e5;
+    const spend = spendByReason(saldi, week0);
+    const paid = paidContracts(saldi).slice(0, 8);
+    const moves = saldi.filter((r) => r.delta != null).slice(0, 15).map((r) => `<tr><td>${new Date(r.t_ms).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
+        <td class="r ${cls(r.delta)}">${sign(r.delta)}</td><td>${esc(r.motivo ?? '')}</td><td class="dim">${esc(r.luogo ?? '')}</td><td class="r">${n0(r.valore)}</td></tr>`).join('');
+    moneyHtml = `<div class="panel lv-money"><h3>💰 CONTI <small class="dim">dal saldo vero del gioco</small></h3>
+      <div class="lv-grid">
+        <div><small>SALDO</small><b class="lv-num">${n0(saldi[0].valore)}</b></div>
+        <div><small>SESSIONE ${ses ? `(${ses.hours.toFixed(1)} h)` : ''}</small><b class="lv-num ${cls(ses?.net ?? 0)}">${ses ? sign(ses.net) : '—'}</b><small>${ses?.perHour != null ? `${n0(ses.perHour)} aUEC/ora` : ''}</small></div>
+        <div><small>OGGI</small><b class="lv-num ${cls(today?.net ?? 0)}">${today ? sign(today.net) : '—'}</b><small>${today?.perHour != null ? `${n0(today.perHour)} aUEC/ora` : ''}</small></div>
+      </div>
+      ${days.length ? `<h4>aUEC all'ora, ultimi giorni</h4><div class="lv-days">${bars}</div>` : ''}
+      <div class="lv-two">
+        <div><h4>Contratti pagati</h4>${paid.length ? `<table class="lv-t"><tbody>${paid.map((x) => `<tr><th scope="row">${esc(x.title)}</th><td class="r">${x.times}×</td><td class="r ok">${n0(x.total)}</td><td class="r dim">media ${n0(x.avg)}</td></tr>`).join('')}</tbody></table>` : '<p class="dim">Nessuna paga riconosciuta: serve che il contratto sia tracciato quando finisce.</p>'}</div>
+        <div><h4>Spese ultimi 7 giorni</h4>${spend.length ? `<table class="lv-t"><tbody>${spend.map((x) => `<tr><th scope="row">${esc(x.why)}</th><td class="r warn">${n0(x.total)}</td></tr>`).join('')}</tbody></table>` : '<p class="dim">Nessuna spesa.</p>'}</div>
+      </div>
+      <h4>Ultimi movimenti</h4><div class="lv-scroll"><table class="lv-t"><thead><tr><th scope="col">Quando</th><th scope="col" class="r">aUEC</th><th scope="col">Motivo</th><th scope="col">Dove</th><th scope="col" class="r">Saldo</th></tr></thead><tbody>${moves}</tbody></table></div>
+      <p class="dim">I motivi sono dedotti: paga se il contratto tracciato si chiude in quel momento, rifornimento o riparazione se carburante o scafo salgono subito dopo. Finiscono anche nel PORTAFOGLIO (📡).</p></div>`;
+    return moneyHtml;
+  }
+
   let pending = false;
   function render() {
     if (pending) return; pending = true;
@@ -110,13 +153,13 @@ export function initLive({ $, esc, live, geo, flight }) {
       pending = false;
       if (!$('tab-live')?.classList.contains('active')) return;
       const p = live.get();
-      box.innerHTML = header(p) + (p.vista ? cards(p) : help()) + diary();
+      box.innerHTML = header(p) + (p.vista ? cards(p) : help()) + money() + diary();
       $('lv-on')?.addEventListener('click', () => live.start());
       $('lv-off')?.addEventListener('click', () => live.stop());
     });
   }
   live.subscribe(render);
   if (live.wanted()) live.start();
-  return { show: () => { lastSalti = null; render(); if (live.on()) live.refreshSalti(); } };
+  return { show: () => { lastSalti = null; lastSaldi = null; render(); if (live.on()) { live.refreshSalti(); live.refreshMoney(); } } };
 }
 

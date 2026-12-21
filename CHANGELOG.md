@@ -19,6 +19,11 @@
   giorni; 5 tentativi al minuto). Dal PC stesso non serve codice.
 - **Prova senza gioco**: `avvia_telemetria.bat prova` usa un simulatore con un giro Port Tressler → ARC-L1 →
   Area18 → Everus Harbor → Lorville.
+- **Fase 2, soldi veri**: il **PORTAFOGLIO** si aggiorna da solo col saldo del gioco (badge "📡 dal gioco";
+  i movimenti scritti a mano restano). Ogni movimento ha un **motivo dedotto**: paga del contratto tracciato,
+  rifornimento, riparazione, spesa. In LIVE la sezione **💰 CONTI**: netto e aUEC/ora della sessione e di
+  oggi, barre degli ultimi 7 giorni, contratti pagati con media, spese per motivo. Con il ponte acceso
+  INCASSA nel PIANO DI VOLO non somma più la paga una seconda volta.
 - Limiti del gioco: niente coordinate XYZ, solo il contratto tracciato, niente cargo in SCU, una sola
   percentuale di scafo. Schema `sc.game.telemetry.v1` dell'SDK 5.0.0: a ogni patch può cambiare.
 

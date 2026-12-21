@@ -16,7 +16,10 @@ CREATE TABLE IF NOT EXISTS salti (
   distanza_m REAL, eta_iniziale_s REAL, qt_inizio REAL, qt_fine REAL, completo INTEGER);
 CREATE TABLE IF NOT EXISTS visite (id INTEGER PRIMARY KEY, t_ms INTEGER, luogo_id TEXT, luogo_nome TEXT, catena TEXT, nave TEXT);
 CREATE TABLE IF NOT EXISTS saldo (id INTEGER PRIMARY KEY, t_ms INTEGER, valore INTEGER, luogo TEXT);
+CREATE TABLE IF NOT EXISTS sessioni (id INTEGER PRIMARY KEY, inizio_ms INTEGER, fine_ms INTEGER, saldo_inizio INTEGER, saldo_fine INTEGER);
 """
+PAUSA_SESSIONE_MS = 10 * 60_000   # piu' di 10 minuti senza frame in gioco = sessione nuova
+FINESTRA_MS = 120_000             # carburante/scafo saliti entro 2 minuti dal pagamento = rifornimento/riparazione
 
 
 def _piu_interno(io):
@@ -29,6 +32,11 @@ class Registro:
     def __init__(self, percorso=":memory:"):
         self._db = sqlite3.connect(percorso, check_same_thread=False)
         self._db.executescript(SCHEMA)
+        cols = {r[1] for r in self._db.execute("PRAGMA table_info(saldo)")}
+        for c, tipo in (("delta", "INTEGER"), ("motivo", "TEXT")):
+            if c not in cols:
+                self._db.execute(f"ALTER TABLE saldo ADD COLUMN {c} {tipo}")
+        self._db.commit()
         self._lock = threading.Lock()
         self._qt_prima = None      # stato qt del frame precedente
         self._aperto = None        # salto in corso
@@ -37,11 +45,18 @@ class Registro:
         self._ultimo_luogo = None
         self._ultimo_saldo = None
         self._attesa_arrivo = None  # id salto chiuso che aspetta il nome del luogo d'arrivo
+        self._sessione = None       # [id, ultimo_ms]
+        self._contratto = None      # (titolo, ultimo_ms visto)
+        self._contratto_finito = None  # (titolo, ms) contratto sparito o completato
+        self._serbatoi = []         # [(ms, quantum, idrogeno, scafo)] ultimi 2 minuti
+        self._da_capire = None      # (id riga saldo, ms, valori al pagamento) spesa senza motivo ancora
 
     # ------------------------------------------------------------------ ingresso
     def registra(self, v: dict, ora_ms: int):
         with self._lock:
             self._luoghi(v, ora_ms)
+            self._sessioni(v, ora_ms)
+            self._indizi(v, ora_ms)
             self._saldo(v, ora_ms)
             self._salti(v, ora_ms)
 
@@ -61,6 +76,52 @@ class Registro:
             self._db.execute("INSERT INTO visite (t_ms, luogo_id, luogo_nome, catena, nave) VALUES (?,?,?,?,?)", (t, p["id"], p["nome"], catena, nave))
             self._db.commit()
 
+    def _sessioni(self, v, t):
+        if v.get("gioco") != "in_gioco":
+            return
+        saldo = (v.get("io") or {}).get("saldo")
+        if self._sessione and t - self._sessione[1] <= PAUSA_SESSIONE_MS:
+            if t - self._sessione[1] >= 15_000:   # aggiorna la fine ogni 15 s, non a ogni frame
+                self._db.execute("UPDATE sessioni SET fine_ms=?, saldo_fine=? WHERE id=?", (t, saldo, self._sessione[0]))
+                self._db.commit()
+                self._sessione[1] = t
+            return
+        cur = self._db.execute("INSERT INTO sessioni (inizio_ms, fine_ms, saldo_inizio, saldo_fine) VALUES (?,?,?,?)", (t, t, saldo, saldo))
+        self._db.commit()
+        self._sessione = [cur.lastrowid, t]
+
+    def _indizi(self, v, t):
+        """Ricorda cosa e' appena successo, per capire il motivo di un cambio di saldo."""
+        c = v.get("contratto")
+        if c and c.get("titolo"):
+            if c.get("totale") and c.get("fatti") == c.get("totale"):
+                self._contratto_finito = (c["titolo"], t)
+            self._contratto = (c["titolo"], t)
+        elif self._contratto and t - self._contratto[1] < 5_000:
+            self._contratto_finito = (self._contratto[0], t)   # non lo tracci piu': consegnato o abbandonato
+            self._contratto = None
+        n = v.get("nave") or {}
+        volo = n.get("volo") or {}
+        self._serbatoi = [x for x in self._serbatoi if t - x[0] <= FINESTRA_MS] + [(t, volo.get("quantum"), volo.get("idrogeno"), n.get("scafo"))]
+        if self._da_capire and t - self._da_capire[1] <= FINESTRA_MS:
+            motivo = self._motivo_spesa(self._da_capire[2])
+            if motivo:
+                self._db.execute("UPDATE saldo SET motivo=? WHERE id=?", (motivo, self._da_capire[0]))
+                self._db.commit()
+                self._da_capire = None
+        elif self._da_capire:
+            self._da_capire = None
+
+    def _motivo_spesa(self, prima):
+        """Rifornimento o riparazione se, rispetto al momento `prima`, carburante o scafo sono saliti."""
+        q0, h0, s0 = prima
+        _, q, h, s = self._serbatoi[-1]
+        if (q is not None and q0 is not None and q - q0 > 0.02) or (h is not None and h0 is not None and h - h0 > 0.02):
+            return "rifornimento"
+        if s is not None and s0 is not None and s - s0 > 0.01:
+            return "riparazione"
+        return None
+
     def _saldo(self, v, t):
         io = v.get("io")
         if not io or v.get("gioco") != "in_gioco":
@@ -70,10 +131,26 @@ class Registro:
             return
         if self._ultimo_saldo is None and s == 0:
             return  # al caricamento il saldo arriva a 0 prima di quello vero
+        delta = None if self._ultimo_saldo is None else s - self._ultimo_saldo
         self._ultimo_saldo = s
         p = _piu_interno(io)
-        self._db.execute("INSERT INTO saldo (t_ms, valore, luogo) VALUES (?,?,?)", (t, s, p["nome"] if p else None))
+        motivo = None
+        if delta is not None and delta > 0:
+            f = self._contratto_finito
+            motivo = f"paga contratto: {f[0]}" if f and t - f[1] <= FINESTRA_MS else "entrata"
+            if f and motivo != "entrata":
+                self._contratto_finito = None
+        elif delta is not None and delta < 0:
+            # confronta con i valori piu' bassi degli ultimi 2 minuti: il pieno puo' essere gia' cominciato
+            vals = self._serbatoi
+            prima = (min((x[1] for x in vals if x[1] is not None), default=None),
+                     min((x[2] for x in vals if x[2] is not None), default=None),
+                     min((x[3] for x in vals if x[3] is not None), default=None))
+            motivo = self._motivo_spesa(prima) or "spesa"
+        cur = self._db.execute("INSERT INTO saldo (t_ms, valore, luogo, delta, motivo) VALUES (?,?,?,?,?)", (t, s, p["nome"] if p else None, delta, motivo))
         self._db.commit()
+        if motivo == "spesa":
+            self._da_capire = (cur.lastrowid, t, prima)
 
     def _salti(self, v, t):
         nave = v.get("nave") or {}
@@ -132,8 +209,13 @@ class Registro:
 
     def saldi(self, n=500):
         with self._lock:
-            cur = self._db.execute("SELECT t_ms, valore, luogo FROM saldo ORDER BY t_ms DESC LIMIT ?", (n,))
-            return [{"t_ms": a, "valore": b, "luogo": c} for a, b, c in cur.fetchall()]
+            cur = self._db.execute("SELECT id, t_ms, valore, luogo, delta, motivo FROM saldo ORDER BY t_ms DESC, id DESC LIMIT ?", (n,))
+            return [{"id": i, "t_ms": a, "valore": b, "luogo": c, "delta": d, "motivo": m} for i, a, b, c, d, m in cur.fetchall()]
+
+    def sessioni(self, n=200):
+        with self._lock:
+            cur = self._db.execute("SELECT id, inizio_ms, fine_ms, saldo_inizio, saldo_fine FROM sessioni ORDER BY inizio_ms DESC LIMIT ?", (n,))
+            return [{"id": i, "inizio_ms": a, "fine_ms": b, "saldo_inizio": c, "saldo_fine": d} for i, a, b, c, d in cur.fetchall()]
 
     def json(self, cosa, n):
         return json.dumps(getattr(self, cosa)(n), ensure_ascii=False)

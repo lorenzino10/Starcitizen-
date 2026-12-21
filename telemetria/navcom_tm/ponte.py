@@ -205,6 +205,8 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
                     return self._json(registro.json("visite", n))
                 if u.path == "/api/saldo":
                     return self._json(registro.json("saldi", n))
+                if u.path == "/api/sessioni":
+                    return self._json(registro.json("sessioni", n))
                 if u.path == "/api/flusso":
                     return self._flusso(float((q.get("hz") or ["5"])[0] or 5))
                 return self._json({"errore": "sconosciuto"}, 404)

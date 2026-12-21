@@ -7,7 +7,7 @@ import { RED_WIND_2026_12_20 } from './flight/example.js';
 import { makeTimeModel, fmtDur, fmtClock, TIMING_DEFAULTS } from './flight/timing.js';
 import { DRIVES, SHIPS, driveProfile, stockDriveFor, shipInfo } from './flight/drives.js';
 import { initImport } from './ui-import.js';
-import { loadWallet, saveWallet, addMoney } from './shop/wallet.js';
+import { loadWallet, saveWallet, addMoney, fromGame } from './shop/wallet.js';
 import { matchPlace, calibrate, fuelRate, autonomy, stepTracker, fmtEta } from './live/model.js';
 
 const KINDS = new Set(['station', 'gateway', 'city', 'outpost', 'poi', 'personal']);
@@ -128,7 +128,9 @@ export function initFlight({ $, esc, geo, home, live = null }) {
     }; });
     box.querySelectorAll('[data-cash]').forEach((b) => { b.onclick = () => {
       const c = S.contracts.find((x) => x.id === b.dataset.cash); if (!c?.reward || c.cashed) return;
-      const w = loadWallet(); addMoney(w, c.reward, `paga contratto ${c.label} → ${c.dest.name}`); saveWallet(w);
+      const w = loadWallet();
+      // con il ponte acceso la paga arriva gia' dal saldo del gioco: segno solo incassato, niente doppio conto
+      if (!(fromGame(w) && live?.get?.().fresco)) { addMoney(w, c.reward, `paga contratto ${c.label} → ${c.dest.name}`); saveWallet(w); }
       c.cashed = true; save(); render();
     }; });
     $('fl-clear').onclick = () => { if (confirm('Eliminare TUTTI i contratti del piano di volo?')) { S.contracts = []; S.history = []; save(); render(); } };

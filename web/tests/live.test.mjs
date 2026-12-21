@@ -78,7 +78,7 @@ test('client: legge il flusso, rilegge il registro quando un salto finisce, tien
   let es = null;
   class FakeES { constructor(url) { this.url = url; es = this; this.readyState = 1; } close() { this.readyState = 2; } }
   let calls = 0;
-  const fetchFn = async () => { calls++; return { ok: true, json: async () => [{ id: calls, completo: 1 }] }; };
+  const fetchFn = async (url) => { if (url.includes('/api/salti')) calls++; return { ok: true, json: async () => [{ id: calls, completo: 1 }] }; };
   const live = createLive({ base: '', ES: FakeES, fetchFn, storage });
   assert.equal(live.wanted(), true); // pagina servita dal ponte
   const seen = []; live.subscribe((p) => seen.push(p));
@@ -97,4 +97,25 @@ test('client: legge il flusso, rilegge il registro quando un salto finisce, tien
   assert.equal(live.get().collegamento, 'ponte_spento');
   live.stop();
   assert.equal(store.get('navcom.live.on'), '0');
+});
+
+test('client: rilegge saldo e sessioni quando il saldo del gioco cambia', async () => {
+  const store = new Map(); const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  let es = null;
+  class FakeES { constructor(url) { this.url = url; es = this; this.readyState = 1; } close() { this.readyState = 2; } }
+  const urls = [];
+  let bal = 1000;
+  const fetchFn = async (url) => { urls.push(url); return { ok: true, json: async () => (url.includes('/api/saldo') ? [{ id: urls.length, t_ms: 1, valore: bal, delta: null }] : []) }; };
+  const live = createLive({ base: '', ES: FakeES, fetchFn, storage });
+  const got = []; live.onMoney((s) => got.push(s[0].valore));
+  live.start(); es.onopen(); await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(got, [1000]);
+  const frame = (saldo) => ({ data: JSON.stringify({ collegamento: 'collegato', fresco: true, vista: { io: { saldo } } }) });
+  es.onmessage(frame(1000)); es.onmessage(frame(1000));
+  bal = 5000; es.onmessage(frame(5000));
+  await new Promise((r) => setTimeout(r, 3100));
+  assert.deepEqual(got, [1000, 5000]);
+  assert.equal(urls.filter((u) => u.includes('/api/sessioni')).length, 2);
+  assert.equal(JSON.parse(store.get('navcom.live.v1')).saldi[0].valore, 5000);
+  live.stop();
 });

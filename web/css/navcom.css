@@ -902,3 +902,17 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 .fl-step.arrived { outline: 2px solid var(--green); }
 .fl-arr { color: var(--green); margin: 6px 0; }
 @media (max-width: 700px) { .lv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* LIVE · CONTI (4.4.0 fase 2) */
+.lv-money h4 { margin: 14px 0 6px; font-size: .85rem; letter-spacing: .06em; color: var(--dim, #8a9ab5); }
+.lv-days { display: flex; gap: 8px; align-items: flex-end; height: 130px; }
+.lv-day { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 34px; height: 100%; }
+.lv-day i { flex: 1; width: 70%; display: flex; align-items: flex-end; background: rgba(255,255,255,.04); border-radius: 3px; }
+.lv-day i b { display: block; width: 100%; background: #3fbf7f; border-radius: 3px; min-height: 2px; }
+.lv-day i b.neg { background: #e0a030; }
+.lv-day small { font-size: .72rem; } .lv-day span { font-size: .7rem; color: var(--dim, #8a9ab5); }
+.lv-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.sh-src { font-size: .72rem; padding: 1px 6px; border-radius: 8px; background: rgba(63,191,127,.15); color: #3fbf7f; margin-left: 6px; }
+.lv-two > div { min-width: 0; overflow-x: auto; }
+.lv-two .lv-t { min-width: 0; width: 100%; }
+.lv-day { flex: 0 1 70px; }

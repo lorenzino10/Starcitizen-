@@ -176,3 +176,28 @@ def test_pagina_dal_sito_con_cache(tmp_path, monkeypatch):
     up.shutdown(); up.server_close()
     assert P.scarica_sito(base, "index.html", timeout=1) == b"<title>NAVCOM sito</title>"  # offline: dalla cache
     assert P.scarica_sito(base, "../../segreto", timeout=1) is None
+
+
+def _v(saldo, contratto=None, quantum=0.5, idrogeno=0.5, scafo=0.9, luogo=("Stanton", "Hurston", "Lorville")):
+    return {"gioco": "in_gioco", "io": {"saldo": saldo, "luogo": [{"id": x, "nome": x} for x in luogo]},
+            "contratto": contratto, "nave": {"nome": "Anvil Liberator", "scafo": scafo, "volo": {"quantum": quantum, "idrogeno": idrogeno}, "qt": {"stato": "pronto"}}}
+
+
+def test_saldo_motivi_e_sessioni():
+    r = Registro()
+    c = {"titolo": "Consegna a Lorville", "fatti": 2, "totale": 3}
+    r.registra(_v(1000, c), 0)
+    r.registra(_v(1000, c), 1000)
+    r.registra(_v(1000, None), 2000)                 # non lo tracci piu': consegnato
+    r.registra(_v(51000, None), 4000)                # paga
+    r.registra(_v(49000, None, quantum=0.5), 60000)  # spesa: il pieno comincia dopo
+    r.registra(_v(49000, None, quantum=0.9), 70000)
+    r.registra(_v(47000, None, scafo=0.9), 80000)
+    r.registra(_v(47000, None, scafo=1.0), 90000)    # riparazione
+    r.registra(_v(46000, None), 300000)              # spesa qualsiasi
+    r.registra(_v(46000, None), 300000 + 11 * 60000)  # dopo 11 minuti fermo: sessione nuova
+    righe = list(reversed(r.saldi()))
+    assert [(x["delta"], x["motivo"]) for x in righe] == [
+        (None, None), (50000, "paga contratto: Consegna a Lorville"), (-2000, "rifornimento"), (-2000, "riparazione"), (-1000, "spesa")]
+    ss = list(reversed(r.sessioni()))
+    assert len(ss) == 2 and ss[0]["saldo_inizio"] == 1000 and ss[0]["saldo_fine"] == 46000
