@@ -1,5 +1,24 @@
 # Registro delle modifiche
 
+## 4.3.0-web (2026-12-21): IMPORTA DA FOTO, PORTAFOGLIO, NEGOZIO
+- **📷 DA FOTO** nel PIANO DI VOLO: trascini, scegli o incolli le foto dei contratti, anche fatte col telefono
+  al monitor. NAVCOM legge merce, SCU, consegna, ritiri e paga, li abbina ai luoghi dei file di gioco e ti mostra
+  una scheda da controllare: quello che non è sicuro resta evidenziato, niente entra nel piano senza il tuo ✓.
+  Riconosce i doppioni, i gateway con l'indicazione "(Pyro→Nyx)", le consegne già iniziate e i contratti con
+  più consegne.
+- **Più foto della stessa missione**: le foto scelte insieme (o aggiunte con "📷 aggiungi un'altra foto") si
+  uniscono in un solo contratto; i numeri letti in modo diverso fra le foto restano evidenziati.
+- Lettura **locale** (Tesseract dentro il sito, gratis, offline) con soglia adattiva in due passaggi: legge le
+  foto ravvicinate del telefono (prova sulle 8 foto del 20/12: 6 lette, le 2 da lontano no). SCU e paga a volte
+  escono sbagliati: vanno controllati. La lettura AI con chiave propria resta facoltativa, nascosta in
+  "Altre opzioni".
+- **💰 PORTAFOGLIO**: saldo aUEC scritto a mano; ogni contratto consegnato ha **INCASSA**, che aggiunge la paga.
+  Registro movimenti con annulla. Il saldo è salvato nel browser: PC e telefono hanno ognuno il suo.
+- **💰 NEGOZIO** (menu principale): cosa puoi comprare con il saldo, nel posto dove costa meno: navi, armi delle
+  navi, missili/siluri/bombe, componenti, armi personali, armature, mining. Filtri "posso comprare",
+  "mi manca poco", sistema, ricerca anche in italiano. Prezzi segnalati dalla community (UEX) con la data;
+  i prezzi delle navi nei concessionari arrivano dal prossimo aggiornamento notturno del sito.
+
 ## 4.2.0-web (2026-12-20): tutte le navi, stiva libera
 - **NAVE**: elenco di tutte le 235 navi dei file di gioco (anche Anvil Liberator). Scegliendo una nave si
   prendono stiva e drive quantico di serie (Liberator: 400 SCU, Pontes; M2/A2: Pontes; C2: Kama).

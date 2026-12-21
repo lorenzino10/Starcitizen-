@@ -27,6 +27,7 @@
     <button role="tab" data-tab="flight" class="active">🧭 PIANO DI VOLO</button>
     <button role="tab" data-tab="jobs">📋 MISSIONI</button>
     <button role="tab" data-tab="mining">⛏ MINING</button>
+    <button role="tab" data-tab="shop">💰 NEGOZIO</button>
     <button role="tab" data-tab="atlas">🌌 MAPPA</button></span>
   <span class="tabgroup tg-more"><small>ALTRO</small>
     <button role="tab" data-tab="control">📟 MISSION CONTROL</button>
@@ -71,7 +72,8 @@
     <div class="panel fl-left">
       <h2>I MIEI CONTRATTI</h2>
       <div id="fl-contracts"></div>
-      <button class="primary" id="fl-add">＋ CONTRATTO</button>
+      <div class="fl-addrow"><button class="primary" id="fl-add">＋ CONTRATTO</button><button class="primary" id="fl-photo" title="Leggi i contratti da foto o screenshot del mobiGlas">📷 DA FOTO</button></div>
+      <div id="fl-imp" class="fl-imp" hidden></div>
       <form id="fl-form" class="fl-form" hidden autocomplete="off">
         <h3 id="fl-f-title">NUOVO CONTRATTO</h3>
         <div class="fl-f2"><label>Merce <input id="fl-f-com" list="fl-coms" placeholder="es. Carbon"></label>
@@ -113,6 +115,19 @@
     <span id="mn-meta" class="dim"></span>
   </div>
   <div class="panel" id="mn-body"><p class="hint">Carico i dati di mining…</p></div>
+</section>
+
+<section id="tab-shop" class="tab sh">
+  <div class="panel sh-wallet" id="sh-wallet"></div>
+  <div class="panel sh-bar">
+    <div id="sh-mode" class="chips"></div>
+    <input id="sh-q" type="search" placeholder="Cerca: nome o tipo (es. missile, scudo, Cutlass, fucile)">
+    <select id="sh-sys"><option value="">tutti i sistemi</option><option value="stanton">Stanton</option><option value="pyro">Pyro</option><option value="nyx">Nyx</option></select>
+    <select id="sh-sort"><option value="caro">più cari che posso permettermi</option><option value="economico">più economici</option><option value="nome">per nome</option></select>
+    <div id="sh-groups" class="chips"></div>
+  </div>
+  <div class="panel" id="sh-list"></div>
+  <p class="hint">Prezzi segnalati dai giocatori su UEX Corp e aggiornati ogni notte con il sito: in gioco possono essere diversi, guarda sempre la data. Il saldo resta solo in questo browser.</p>
 </section>
 
 <section id="tab-home" class="tab">

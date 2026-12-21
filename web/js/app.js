@@ -22,11 +22,12 @@ import { initControl } from './ui-control.js';
 import { initFlight } from './ui-flight.js';
 import { initJobs } from './ui-jobs.js';
 import { initMining } from './ui-mining.js';
+import { initShop } from './ui-shop.js';
 import { HomeState } from './home/state.js';
 import { RESET_GROUPS, NEVER_TOUCHED, applyReset, undoReset, lastUndo } from './home/reset.js';
 
-const VERSION = '4.2.0-web';
-const CACHE_NAME = 'navcom-v4.2.0'; // deve coincidere con CACHE in sw.js
+const VERSION = '4.3.0-web';
+const CACHE_NAME = 'navcom-v4.3.0'; // deve coincidere con CACHE in sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = { [STATUS.VERIFIED]: '🟢', [STATUS.DATA]: '🔵', [STATUS.THEORETICAL]: '🟠' };
@@ -55,6 +56,7 @@ let logisticsApi = null;
 let flight = null;
 let jobs = null;
 let mining = null;
+let shop = null;
 
 // ---------------------------------------------------------------- utilita'
 function parseNum(s) {
@@ -662,6 +664,7 @@ function showTab(name) {
   if (name === 'flight') flight?.show();
   if (name === 'jobs') jobs?.show();
   if (name === 'mining') mining?.show();
+  if (name === 'shop') shop?.show();
   // uno strumento avanzato aperto da un collegamento: mostra il menu completo
   if (document.querySelector(`.tg-more [data-tab="${name}"]`)) setMore(true, false);
 }
@@ -781,6 +784,9 @@ async function main() {
   try {
     mining = initMining({ $, esc, openJob: (id) => { jobs?.openJob(id); showTab('jobs'); } });
   } catch (e) { console.error(e); $('mn-body').innerHTML = `<p class="err">MINING non avviato: ${esc(e.message)}</p>`; }
+  try {
+    shop = initShop({ $, esc, dest: () => dest, openShopTerminal: (id) => dest?.openShop(id) });
+  } catch (e) { console.error(e); $('sh-list').innerHTML = `<p class="err">NEGOZIO non avviato: ${esc(e.message)}</p>`; }
   let moreSaved = false; try { moreSaved = localStorage.getItem('navcom.more') === '1'; } catch { /* */ }
   setMore(moreSaved, false);
   $('more-btn').onclick = () => { const on = !document.body.classList.contains('more'); setMore(on); if (!on && document.querySelector('.tg-more button.active')) showTab('flight'); };

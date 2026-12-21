@@ -807,3 +807,66 @@ body.fold .fl-tl input { flex: 1 1 auto; }
 .fl-lim { letter-spacing: 0; font-size: .85rem; color: var(--text); cursor: pointer; }
 .fl-warn { color: var(--red); font-size: .88rem; margin: 4px 0; }
 .fl-hold.over .fl-bar i { background: var(--red); } .fl-hold.over span { color: var(--red); }
+
+/* ---------- 4.3.0 IMPORTA DA FOTO ---------- */
+.fl-addrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.fl-addrow button { flex: 1 1 140px; }
+.fl-imp { border: 1px solid var(--cyan); border-radius: 8px; padding: 12px; margin-top: 10px; background: #061420; }
+.fl-imp-h { display: flex; justify-content: space-between; align-items: center; }
+.fl-imp-h h3 { margin: 0; }
+.fl-drop { display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; border: 2px dashed var(--line); border-radius: 8px; padding: 22px 12px; margin: 10px 0; cursor: pointer; }
+.fl-drop span { color: var(--dim); font-size: .85rem; }
+.fl-drop.over, .fl-drop:hover, .fl-drop:focus { border-color: var(--cyan); background: #0a2233; outline: none; }
+kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: .8rem; background: #07111b; }
+.fl-eng { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .9rem; margin-bottom: 6px; }
+.fl-eng label { display: flex; align-items: center; gap: 5px; margin: 0; }
+.fl-key { margin: 6px 0 10px; } .fl-key summary { cursor: pointer; font-size: .9rem; }
+.fl-job { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+.fl-job-h { display: flex; gap: 10px; align-items: flex-start; }
+.fl-job-h > div { flex: 1; min-width: 0; word-break: break-word; }
+.fl-job-h img { width: 84px; height: 60px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); }
+.fl-prop { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.fl-prop.ok { color: var(--green, #5fe08a); }
+.fl-prop-t { font-size: .8rem; }
+.fl-prop input.bad { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber) inset; }
+.fl-issues { margin: 0; padding-left: 18px; color: var(--amber); font-size: .85rem; }
+.fl-okread { margin: 0; }
+.fl-wal { margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fl-ocr { white-space: pre-wrap; font-size: .75rem; max-height: 220px; overflow: auto; }
+
+/* ---------- 4.3.0 NEGOZIO ---------- */
+.sh-wallet { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 10px 20px; align-items: start; }
+.sh-bal { display: flex; flex-direction: column; grid-row: span 3; }
+.sh-bal b { font-size: 2rem; color: var(--amber); letter-spacing: .02em; }
+.sh-set, .sh-moves { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sh-set input { flex: 1 1 240px; } .sh-moves input { flex: 1 1 180px; }
+.sh-photo { cursor: pointer; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; margin: 0; }
+.sh-log { margin: 0; padding-left: 16px; font-size: .85rem; grid-column: 2; }
+#sh-w-msg { grid-column: 2; margin: 0; }
+.sh-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.sh-bar #sh-q { flex: 1 1 260px; }
+.sh-bar #sh-groups { flex-basis: 100%; }
+.chip small { opacity: .75; margin-left: 3px; }
+.sh-count { margin: 0 0 6px; }
+.sh-row { display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; border-bottom: 1px solid var(--line); padding: 10px 2px; }
+.sh-row.no { opacity: .72; }
+.sh-name b { font-size: 1.05rem; }
+.sh-where { font-size: .9rem; margin: 3px 0; }
+.sh-yes { color: var(--green, #5fe08a); font-size: .9rem; } .sh-no { color: var(--amber); font-size: .9rem; }
+.sh-price { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.sh-price b { font-size: 1.25rem; } .sh-price small { color: var(--dim); }
+.sh-offers { grid-column: 1 / -1; margin: 0; padding-left: 16px; font-size: .88rem; }
+.sh-offers li { margin: 3px 0; } .sh-op { display: inline-block; min-width: 90px; font-weight: bold; }
+@media (max-width: 700px) {
+  .sh-wallet { grid-template-columns: 1fr; } .sh-bal, .sh-log, #sh-w-msg { grid-column: auto; grid-row: auto; }
+  .sh-row { grid-template-columns: 1fr; } .sh-price { align-items: flex-start; text-align: left; flex-direction: row; flex-wrap: wrap; }
+}
+.sh-wallet input, .sh-wallet button, .sh-bar input, .sh-bar select, .fl-imp .row input { width: auto; margin: 0; }
+.sh-set button.primary { flex: 0 0 auto; padding: 8px 18px; }
+.sh-bar select { flex: 0 1 auto; }
+#sh-w-msg:empty, .fl-prop-msg:empty { display: none; }
+.fl-wal button { width: auto; margin: 0; }
+.fl-same { display: flex; align-items: center; gap: 6px; font-size: .9rem; margin: 4px 0; }
+.fl-thumbs { display: flex; gap: 4px; flex-wrap: wrap; max-width: 180px; flex: 0 0 auto !important; }
+.fl-thumbs img { width: 56px; height: 42px; }
+.fl-more { display: block; text-align: center; border: 1px dashed var(--cyan); border-radius: 6px; padding: 10px; margin-top: 8px; cursor: pointer; color: var(--cyan); }
