@@ -30,10 +30,12 @@ def _nome(n, i):
 class Copione:
     """Stato del giro in funzione del tempo: fermo 8 s, allinea 3 s, viaggio `viaggio_s` s, raffredda 2 s."""
 
-    def __init__(self, viaggio_s=20.0, fermo_s=8.0):
-        self.viaggio_s, self.fermo_s = viaggio_s, fermo_s
+    def __init__(self, viaggio_s=20.0, fermo_s=8.0, incidente=False):
+        self.viaggio_s, self.fermo_s, self.incidente = viaggio_s, fermo_s, incidente
         self.t0 = time.monotonic()
         self.seq = 0
+        # tasti della PLANCIA (solo nel simulatore cambiano qualcosa che si vede subito)
+        self.tasti = {"v_lights": True, "v_toggle_all_doors": False, "v_toggle_all_doorlocks": True}
 
     def frame(self, ora=None):
         ora = time.monotonic() if ora is None else ora
@@ -79,10 +81,22 @@ class Copione:
         v = f.vehicle.state
         v.name, v.class_name, v.manufacturer = "Anvil Liberator", "ANVL_Liberator", "Anvil Aerospace"
         v.type = T.VEHICLE_TYPE_SPACESHIP
-        v.lights_enabled = True
+        v.lights_enabled = self.tasti["v_lights"]
+        v.doors.open_state = T.VehicleDoorState.DOOR_OPEN_STATE_OPENED if self.tasti["v_toggle_all_doors"] else T.VehicleDoorState.DOOR_OPEN_STATE_CLOSED
+        v.doors.lock_state = T.VehicleDoorState.DOOR_LOCK_STATE_LOCKED if self.tasti["v_toggle_all_doorlocks"] else T.VehicleDoorState.DOOR_LOCK_STATE_UNLOCKED
         v.health = 0.86
-        v.shields.level = 0.9
-        v.shields.faces.extend([0.92, 0.61, 0.88, 0.97])
+        facce = [0.92, 0.61, 0.88, 0.97]
+        for spia in ("pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr", "prox", "hit", "misl"):
+            setattr(v.annunciators, spia, T.VehicleAnnunciator.ANNUNCIATOR_STATE_NOMINAL)
+        # ogni 5 giri (con incidente=True): attacco da dietro mentre sei fermo, la nave crolla
+        if self.incidente and k % 5 == 4 and r < self.fermo_s:
+            x = r / self.fermo_s
+            facce = [max(0.0, facce[0] - x * 0.5), max(0.0, facce[1] - x * 1.5), max(0.0, facce[2] - x), facce[3] - x * 0.3]
+            v.health = max(0.0, 0.86 - max(0.0, x - 0.4) * 1.6)
+            v.annunciators.hit = T.VehicleAnnunciator.ANNUNCIATOR_STATE_MAJOR_FLASHING
+            v.annunciators.shld = T.VehicleAnnunciator.ANNUNCIATOR_STATE_MINOR_ON
+        v.shields.level = sum(facce) / 4
+        v.shields.faces.extend(facce)
         v.master_mode.mode = T.VEHICLE_MASTER_MODE_NAVIGATION
         ins = v.flight.instruments
         fuel = max(0.05, 0.95 - 0.004e-9 * sum(DIST_M[: k % len(GIRO)]))
@@ -133,16 +147,27 @@ class Servizio(api_pb2_grpc.GameTelemetryServiceServicer):
             yield self.copione.frame()
             time.sleep(1 / self.hz)
 
+    AZIONI = [("v_lights", "vehicle"), ("v_toggle_all_doors", "vehicle"), ("v_toggle_all_doorlocks", "vehicle"),
+              ("v_toggle_landing_system", "vehicle"), ("v_vtol_toggle", "vehicle"), ("v_power_toggle_shields", "power"),
+              ("v_power_toggle_thrusters", "power"), ("v_power_toggle_weapons", "power"), ("v_ifcs_speed_limiter_toggle", "flight"),
+              ("v_ifcs_proximity_assist_toggle", "flight"), ("v_ifcs_toggle_gforce_safety", "flight"), ("v_invoke_ping", "radar")]
+
     def ListTriggerableActions(self, request, context):
         self._ok(context)
-        return api_pb2.ListTriggerableActionsResponse()
+        return api_pb2.ListTriggerableActionsResponse(actions=[api_pb2.TriggerableAction(action_name=a, category=c, holdable=a == "v_invoke_ping") for a, c in self.AZIONI])
 
     def TriggerGameAction(self, request, context):
         self._ok(context)
-        return api_pb2.TriggerGameActionResponse(status=api_pb2.TRIGGER_GAME_ACTION_STATUS_FILTERED, message="il ponte NAVCOM non manda comandi")
+        a = request.action_name
+        if a not in {x for x, _ in self.AZIONI}:
+            return api_pb2.TriggerGameActionResponse(status=api_pb2.TRIGGER_GAME_ACTION_STATUS_UNKNOWN_ACTION)
+        if a in self.copione.tasti:
+            self.copione.tasti[a] = not self.copione.tasti[a]
+        return api_pb2.TriggerGameActionResponse(status=api_pb2.TRIGGER_GAME_ACTION_STATUS_OK, message=f"{a} (simulato)")
 
 
 def avvia(porta=2942, passphrase="prova", hz=20, copione=None):
+    copione = copione or Copione(incidente=True)
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=8))
     api_pb2_grpc.add_GameTelemetryServiceServicer_to_server(Servizio(passphrase, hz, copione), server)
     porta = server.add_insecure_port(f"127.0.0.1:{porta}")

@@ -1,7 +1,8 @@
 """REGISTRO: salva sul tuo PC (SQLite) quello che serve dopo, frame dopo frame.
  - salti quantum: da dove, verso dove, distanza, durata, carburante quantum usato, nave;
  - luoghi visitati (ogni volta che cambia il luogo piu' interno);
- - saldo aUEC quando cambia.
+ - saldo aUEC quando cambia;
+ - SCATOLA NERA: gli ultimi 2 minuti (2 campioni al secondo) quando muori, finisci a terra o la nave crolla.
 Niente esce dal PC. I tempi sono quelli dell'orologio del PC (ms)."""
 from __future__ import annotations
 
@@ -16,9 +17,13 @@ CREATE TABLE IF NOT EXISTS salti (
   distanza_m REAL, eta_iniziale_s REAL, qt_inizio REAL, qt_fine REAL, completo INTEGER);
 CREATE TABLE IF NOT EXISTS visite (id INTEGER PRIMARY KEY, t_ms INTEGER, luogo_id TEXT, luogo_nome TEXT, catena TEXT, nave TEXT);
 CREATE TABLE IF NOT EXISTS saldo (id INTEGER PRIMARY KEY, t_ms INTEGER, valore INTEGER, luogo TEXT);
+CREATE TABLE IF NOT EXISTS scatole (id INTEGER PRIMARY KEY, t_ms INTEGER, motivo TEXT, nave TEXT, luogo TEXT, campioni TEXT);
 CREATE TABLE IF NOT EXISTS sessioni (id INTEGER PRIMARY KEY, inizio_ms INTEGER, fine_ms INTEGER, saldo_inizio INTEGER, saldo_fine INTEGER);
 """
 PAUSA_SESSIONE_MS = 10 * 60_000   # piu' di 10 minuti senza frame in gioco = sessione nuova
+SCATOLA_MS = 120_000             # la scatola nera tiene gli ultimi 2 minuti
+SCATOLA_PASSO_MS = 500            # un campione ogni mezzo secondo
+SCATOLA_PAUSA_MS = 60_000         # dopo un salvataggio, il successivo solo fra un minuto
 FINESTRA_MS = 120_000             # carburante/scafo saliti entro 2 minuti dal pagamento = rifornimento/riparazione
 
 
@@ -50,6 +55,11 @@ class Registro:
         self._contratto_finito = None  # (titolo, ms) contratto sparito o completato
         self._serbatoi = []         # [(ms, quantum, idrogeno, scafo)] ultimi 2 minuti
         self._da_capire = None      # (id riga saldo, ms, valori al pagamento) spesa senza motivo ancora
+        self._nastro = []           # campioni della scatola nera (ultimi 2 minuti)
+        self._nastro_ultimo = 0
+        self._scatola_ultima = -SCATOLA_PAUSA_MS
+        self._scafo_prima = None
+        self._ultima_nave = None
 
     # ------------------------------------------------------------------ ingresso
     def registra(self, v: dict, ora_ms: int):
@@ -58,6 +68,7 @@ class Registro:
             self._sessioni(v, ora_ms)
             self._indizi(v, ora_ms)
             self._saldo(v, ora_ms)
+            self._scatola(v, ora_ms)
             self._salti(v, ora_ms)
 
     def _luoghi(self, v, t):
@@ -206,6 +217,79 @@ class Registro:
             cur = self._db.execute("SELECT * FROM visite ORDER BY t_ms DESC LIMIT ?", (n,))
             cols = [c[0] for c in cur.description]
             return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+    # ------------------------------------------------------------------ scatola nera
+    @staticmethod
+    def campione(v: dict, ora_ms: int) -> dict:
+        nave = v.get("nave") or {}
+        volo = nave.get("volo") or {}
+        sc = nave.get("scudi") or {}
+        dbg = v.get("debug") or {}
+        io = v.get("io") or {}
+        luogo = _piu_interno(io)
+        return {"t": ora_ms, "scafo": nave.get("scafo"), "scudi": sc.get("livello"), "facce": sc.get("facce"),
+                "vel": volo.get("velocita"), "quota": volo.get("quota_radar"), "g": volo.get("g"),
+                "qt": (nave.get("qt") or {}).get("stato"), "modo": nave.get("modo"),
+                "spie": {k: x for k, x in (nave.get("spie") or {}).items() if x not in ("ok", "spenta")} or None,
+                "salute": ((io.get("vitali") or {}).get("salute")), "luogo": luogo["nome"] if luogo else None,
+                "eventi": v.get("eventi") or None, "fps": dbg.get("fps"), "ping": dbg.get("ping_ms")}
+
+    def _scatola(self, v, ora_ms):
+        if v.get("gioco") != "in_gioco":
+            return
+        eventi = v.get("eventi") or []
+        if ora_ms - self._nastro_ultimo >= SCATOLA_PASSO_MS or eventi:
+            self._nastro.append(self.campione(v, ora_ms))
+            self._nastro_ultimo = ora_ms
+            while self._nastro and ora_ms - self._nastro[0]["t"] > SCATOLA_MS:
+                self._nastro.pop(0)
+        nave = v.get("nave")
+        scafo = (nave or {}).get("scafo")
+        motivo = None
+        if "morto" in eventi:
+            motivo = "morte"
+        elif "a_terra" in eventi:
+            motivo = "a terra (ferito)"
+        elif scafo is not None and self._scafo_prima is not None and self._scafo_prima > 0.05 >= scafo:
+            motivo = "nave distrutta"
+        elif self._scafo_prima is not None and self._scafo_prima < 0.3 and nave is None:
+            motivo = "nave persa (scafo sotto il 30%)"
+        if nave is not None:
+            self._scafo_prima = scafo
+            self._ultima_nave = nave.get("nome") or self._ultima_nave
+        elif motivo is None:
+            self._scafo_prima = None
+        if motivo and ora_ms - self._scatola_ultima >= SCATOLA_PAUSA_MS and self._nastro:
+            if self._nastro[-1]["t"] != ora_ms:
+                self._nastro.append(self.campione(v, ora_ms))  # il frame dell'incidente c'e' sempre
+            self.salva_scatola(motivo, ora_ms)
+
+    def salva_scatola(self, motivo, ora_ms):
+        luogo = next((c["luogo"] for c in reversed(self._nastro) if c.get("luogo")), None)
+        self._db.execute("INSERT INTO scatole(t_ms, motivo, nave, luogo, campioni) VALUES (?,?,?,?,?)",
+                         (ora_ms, motivo, self._ultima_nave, luogo, json.dumps(self._nastro, ensure_ascii=False)))
+        self._db.commit()
+        self._scatola_ultima = ora_ms
+
+    def salva_ora(self, ora_ms):
+        """Scatola nera salvata a mano (tasto in LIVE)."""
+        with self._lock:
+            if not self._nastro:
+                return False
+            self.salva_scatola("salvata a mano", ora_ms)
+            return True
+
+    def scatole(self, n=50):
+        with self._lock:
+            cur = self._db.execute("SELECT id, t_ms, motivo, nave, luogo, length(campioni) FROM scatole ORDER BY t_ms DESC LIMIT ?", (n,))
+            return [{"id": i, "t_ms": t, "motivo": m, "nave": nv, "luogo": lg, "byte": b} for i, t, m, nv, lg, b in cur.fetchall()]
+
+    def scatola(self, ident):
+        with self._lock:
+            r = self._db.execute("SELECT id, t_ms, motivo, nave, luogo, campioni FROM scatole WHERE id=?", (ident,)).fetchone()
+        if not r:
+            return None
+        return {"id": r[0], "t_ms": r[1], "motivo": r[2], "nave": r[3], "luogo": r[4], "campioni": json.loads(r[5])}
 
     def saldi(self, n=500):
         with self._lock:

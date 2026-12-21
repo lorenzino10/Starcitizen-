@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import html
 import json
+import re
 import os
 import secrets
 import threading
@@ -34,6 +35,12 @@ SESSIONE_GIORNI = 30
 SITO = "https://lorenzino10.github.io/Starcitizen-/"
 CACHE_SITO = os.path.join(QUI, "cache", "sito")
 DATI = os.path.join(QUI, "dati")
+CACHE_MODELLI = os.path.join(QUI, "cache", "modelli")
+# Ologrammi 3D ufficiali del sito RSI (holoviewer, formato OpenCTM). Si scaricano SOLO sul tuo PC, la
+# prima volta che apri la PLANCIA, e restano in telemetria/cache/modelli: mai nel repository (licenza CIG).
+# Il link della Liberator viene da un indice di terzi dei file del holoviewer: se RSI lo cambia, metti tu
+# un file <nome>.ctm in telemetria/cache/modelli/ (stesso nome della chiave qui sotto).
+MODELLI = {"anvil_liberator": "https://media.robertsspaceindustries.com/p05ngl04o8ezx/source.ctm"}
 CONFIG = os.path.join(DATI, "config.json")
 ORIGINI = {"https://lorenzino10.github.io"}
 TIPI = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
@@ -111,7 +118,56 @@ def lettore(stato: Stato, registro: Registro, indirizzo: str, passphrase: str, f
         attesa = min(15.0, attesa * 1.5)
 
 
-def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bool, sito: str | None = SITO):
+class Comandi:
+    """TASTI COMANDO della PLANCIA (spenti se il ponte non parte con --comandi).
+    Un tasto premuto da te = un'azione mandata al gioco. Mai da soli, mai in sequenza, mai da un allarme.
+    Il gioco li accetta solo con 'Game Telemetry Actions' acceso nelle sue opzioni."""
+    PAUSA_S = 0.4
+
+    def __init__(self, indirizzo, passphrase):
+        self.indirizzo, self.passphrase = indirizzo, passphrase
+        self._lock = threading.Lock()
+        self._ultimo = 0.0
+        self._lista = (0.0, None)
+
+    def _stub(self, canale):
+        return api_pb2_grpc.GameTelemetryServiceStub(canale), [("authorization", f"Bearer {self.passphrase}")]
+
+    def azioni(self):
+        t, lista = self._lista
+        if lista is not None and time.time() - t < 30:
+            return lista
+        try:
+            with grpc.insecure_channel(self.indirizzo) as c:
+                stub, md = self._stub(c)
+                r = stub.ListTriggerableActions(api_pb2.ListTriggerableActionsRequest(), metadata=md, timeout=3)
+            lista = [{"azione": a.action_name, "categoria": a.category, "tenibile": a.holdable} for a in r.actions]
+            self._lista = (time.time(), lista)
+            return lista
+        except grpc.RpcError as e:
+            return {"errore": f"il gioco non da' la lista dei comandi ({e.code().name}): accendi Game Telemetry Actions nelle opzioni"}
+
+    def premi(self, azione):
+        with self._lock:
+            if time.time() - self._ultimo < self.PAUSA_S:
+                return {"esito": "troppo_veloce", "messaggio": "Un tasto alla volta."}
+            self._ultimo = time.time()
+        lista = self.azioni()
+        if isinstance(lista, dict):
+            return {"esito": "spento", "messaggio": lista["errore"]}
+        if azione not in {a["azione"] for a in lista}:
+            return {"esito": "sconosciuto", "messaggio": f"Il gioco non offre '{azione}'."}
+        try:
+            with grpc.insecure_channel(self.indirizzo) as c:
+                stub, md = self._stub(c)
+                r = stub.TriggerGameAction(api_pb2.TriggerGameActionRequest(action_name=azione), metadata=md, timeout=3)
+            nome = api_pb2.TriggerGameActionStatus.Name(r.status).replace("TRIGGER_GAME_ACTION_STATUS_", "").lower()
+            return {"esito": nome, "messaggio": r.message}
+        except grpc.RpcError as e:
+            return {"esito": "errore", "messaggio": e.code().name}
+
+
+def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bool, sito: str | None = SITO, comandi: "Comandi | None" = None):
     class G(BaseHTTPRequestHandler):
         server_version = "NAVCOM-ponte"
 
@@ -123,11 +179,13 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
 
         def _cors(self):
             o = self.headers.get("Origin")
-            if o and (o in ORIGINI or o.startswith("http://127.0.0.1") or o.startswith("http://localhost")):
+            if o and (o in ORIGINI or re.fullmatch(r"http://(127\.0\.0\.1|localhost)(:\d+)?", o)):
                 self.send_header("Access-Control-Allow-Origin", o)
                 self.send_header("Vary", "Origin")
+                self.send_header("Access-Control-Allow-Credentials", "true")  # fetch/EventSource con credenziali
                 self.send_header("Access-Control-Allow-Private-Network", "true")
-                self.send_header("Access-Control-Allow-Headers", "*")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-NAVCOM")  # '*' non vale con le credenziali
 
         def _permesso(self, q=None):
             if self._locale():
@@ -147,6 +205,8 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
 
         def do_POST(self):
             u = urlparse(self.path)
+            if u.path in ("/api/comando", "/api/scatola"):
+                return self._post_api(u.path)
             if u.path != "/accedi" or not accesso:
                 return self._json({"errore": "sconosciuto"}, 404)
             n = int(self.headers.get("Content-Length") or 0)
@@ -159,6 +219,21 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
                 self.end_headers()
                 return
             return self._html(MODULO.format(msg=html.escape(esito)), 403 if esito != "ok" else 200)
+
+        def _post_api(self, percorso):
+            # intestazione X-NAVCOM obbligatoria: un altro sito non puo' mandarla senza il permesso CORS del ponte
+            if self.headers.get("X-NAVCOM") != "1" or not self._permesso():
+                return self._json({"errore": "non permesso"}, 403)
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                dati = json.loads(self.rfile.read(min(n, 2000)) or b"{}")
+            except ValueError:
+                return self._json({"errore": "json"}, 400)
+            if percorso == "/api/scatola":
+                return self._json({"salvata": registro.salva_ora(int(time.time() * 1000))})
+            if not comandi:
+                return self._json({"esito": "spento", "messaggio": "Tasti comando spenti: avvia il ponte con 'comandi'."}, 403)
+            return self._json(comandi.premi(str(dati.get("azione") or "")[:80]))
 
         def do_OPTIONS(self):
             self.send_response(204)
@@ -207,6 +282,32 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
                     return self._json(registro.json("saldi", n))
                 if u.path == "/api/sessioni":
                     return self._json(registro.json("sessioni", n))
+                if u.path == "/api/scatole":
+                    return self._json(registro.json("scatole", n))
+                if u.path == "/api/scatola":
+                    try:
+                        sc = registro.scatola(int((q.get("id") or ["0"])[0]))
+                    except ValueError:
+                        sc = None
+                    return self._json(sc or {"errore": "non trovata"}, 200 if sc else 404)
+                if u.path == "/api/modello":
+                    b, esito = modello((q.get("nave") or [""])[0])
+                    if b is None:
+                        return self._json({"errore": esito}, 404)
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Cache-Control", "private, max-age=86400")
+                    self.send_header("X-Esito", esito)
+                    self._cors()
+                    self.send_header("Content-Length", str(len(b)))
+                    self.end_headers()
+                    self.wfile.write(b)
+                    return
+                if u.path == "/api/azioni":
+                    if not comandi:
+                        return self._json({"attivi": False, "azioni": []})
+                    a = comandi.azioni()
+                    return self._json({"attivi": True, "azioni": a} if isinstance(a, list) else {"attivi": True, "azioni": [], "errore": a["errore"]})
                 if u.path == "/api/flusso":
                     return self._flusso(float((q.get("hz") or ["5"])[0] or 5))
                 return self._json({"errore": "sconosciuto"}, 404)
@@ -372,6 +473,35 @@ def scarica_sito(base, rel, timeout=6):
         return None
 
 
+def chiave_modello(nome):
+    return re.sub(r"[^a-z0-9]+", "_", (nome or "").lower()).strip("_")
+
+
+def modello(nome, timeout=30, limite=40 * 1024 * 1024):
+    """(byte, esito): l'ologramma della nave dalla cache, oppure scaricato ora dal sito RSI."""
+    import urllib.request
+    k = chiave_modello(nome)
+    dest = os.path.join(CACHE_MODELLI, k + ".ctm")
+    if os.path.exists(dest):
+        with open(dest, "rb") as fh:
+            return fh.read(), "cache"
+    url = MODELLI.get(k)
+    if not url:
+        return None, "nessun ologramma conosciuto per questa nave"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "NAVCOM-ponte"}), timeout=timeout) as r:
+            b = r.read(limite + 1)
+        if len(b) > limite or not b.startswith(b"OCTM"):
+            return None, "il file scaricato non e' un modello OpenCTM"
+        os.makedirs(CACHE_MODELLI, exist_ok=True)
+        with open(dest + ".tmp", "wb") as fh:
+            fh.write(b)
+        os.replace(dest + ".tmp", dest)
+        return b, "scaricato"
+    except (OSError, ValueError) as e:
+        return None, f"download non riuscito: {e}"
+
+
 def carica_config():
     os.makedirs(DATI, exist_ok=True)
     try:
@@ -407,6 +537,7 @@ def main(argv=None):
     ap.add_argument("--lan", action="store_true", help="apre il ponte alla rete di casa (telefono), con chiave")
     ap.add_argument("--prova", action="store_true", help="usa il simulatore al posto del gioco")
     ap.add_argument("--db", default=None, help="file SQLite del registro")
+    ap.add_argument("--comandi", action="store_true", help="accende i TASTI COMANDO della PLANCIA (un tasto = un'azione, mai automatici)")
     ap.add_argument("--sito", default=SITO, help="da dove prendere la pagina NAVCOM ('' = solo file locali)")
     a = ap.parse_args(argv)
 
@@ -435,9 +566,10 @@ def main(argv=None):
     stato, registro, ferma = Stato(), Registro(db), threading.Event()
     threading.Thread(target=lettore, args=(stato, registro, indirizzo, pp, ferma), daemon=True).start()
     host = "0.0.0.0" if a.lan else "127.0.0.1"
-    srv = ThreadingHTTPServer((host, a.porta), gestore(stato, registro, accesso, web=True, sito=a.sito or None))
+    srv = ThreadingHTTPServer((host, a.porta), gestore(stato, registro, accesso, web=True, sito=a.sito or None,
+                                                         comandi=Comandi(indirizzo, pp) if a.comandi else None))
     srv.daemon_threads = True
-    print(f"\n PONTE TELEMETRIA NAVCOM {VERSIONE} — solo lettura, nessun comando al gioco")
+    print(f"\n PONTE TELEMETRIA NAVCOM {VERSIONE} — " + ("TASTI COMANDO ACCESI: un tuo tasto = un'azione, niente di automatico" if a.comandi else "solo lettura, nessun comando al gioco"))
     print(f" Gioco: {indirizzo}")
     print(f" NAVCOM su questo PC:  http://127.0.0.1:{a.porta}/")
     if a.lan:

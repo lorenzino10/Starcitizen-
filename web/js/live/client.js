@@ -46,6 +46,25 @@ export function createLive({ base = bridgeBase(), ES = globalThis.EventSource, f
   }
   const moneySubs = new Set();
 
+  let visite = [];
+  async function refreshVisite() {
+    const r = await api('/api/visite?n=2000');
+    if (Array.isArray(r.data)) { visite = r.data; notify(); }
+    return visite;
+  }
+  /** Chiamata al ponte: GET, oppure POST JSON con l'intestazione X-NAVCOM (tasti, scatola nera). */
+  async function api(path, { body } = {}) {
+    try {
+      const r = await fetchFn(`${base}${path}`, body === undefined ? { credentials: 'include' }
+        : { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-NAVCOM': '1' }, body: JSON.stringify(body) });
+      let data = null; try { data = await r.json(); } catch { /* */ }
+      return { ok: r.ok, status: r.status, data };
+    } catch (e) { return { ok: false, status: 0, data: null, error: String(e) }; }
+  }
+  async function bytes(path) {
+    try { const r = await fetchFn(`${base}${path}`, { credentials: 'include' }); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; }
+  }
+
   function start() {
     try { storage?.setItem(ON, '1'); } catch { /* */ }
     if (es || !ES) return;
@@ -81,7 +100,8 @@ export function createLive({ base = bridgeBase(), ES = globalThis.EventSource, f
   try { wanted ||= storage?.getItem(ON) === '1'; } catch { /* */ }
 
   return {
-    base, start, stop, refreshSalti, refreshMoney,
+    base, start, stop, refreshSalti, refreshMoney, refreshVisite, api, bytes,
+    visite: () => visite,
     saldi: () => saldi,
     sessioni: () => sessioni,
     onMoney(fn) { moneySubs.add(fn); return () => moneySubs.delete(fn); },

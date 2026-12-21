@@ -201,3 +201,79 @@ def test_saldo_motivi_e_sessioni():
         (None, None), (50000, "paga contratto: Consegna a Lorville"), (-2000, "rifornimento"), (-2000, "riparazione"), (-1000, "spesa")]
     ss = list(reversed(r.sessioni()))
     assert len(ss) == 2 and ss[0]["saldo_inizio"] == 1000 and ss[0]["saldo_fine"] == 46000
+
+
+def test_scatola_nera_salva_gli_ultimi_due_minuti():
+    from navcom_tm.registro import Registro
+    r = Registro()
+    t0 = 1_000_000
+
+    def vista(scafo, eventi=()):
+        return {"gioco": "in_gioco", "eventi": list(eventi),
+                "io": {"luogo": [{"id": "Stanton", "nome": "Stanton"}, {"id": "a18", "nome": "Area18"}], "vitali": {"salute": 0.9}},
+                "nave": {"nome": "Anvil Liberator", "scafo": scafo, "scudi": {"livello": 0.5, "facce": [0.5] * 4},
+                         "volo": {"velocita": 100}, "qt": {"stato": "spento"}, "spie": {"hit": "grave"}}}
+    for i in range(300):  # 150 s a 2 Hz
+        r.registra(vista(0.8 - i * 0.0015), t0 + i * 500)
+    assert r.scatole() == []
+    r.registra(vista(0.03), t0 + 300 * 500)
+    sc = r.scatole()
+    assert len(sc) == 1 and sc[0]["motivo"] == "nave distrutta" and sc[0]["nave"] == "Anvil Liberator" and sc[0]["luogo"] == "Area18"
+    dati = r.scatola(sc[0]["id"])
+    assert 235 <= len(dati["campioni"]) <= 242
+    assert dati["campioni"][-1]["scafo"] == 0.03
+    assert dati["campioni"][-1]["t"] - dati["campioni"][0]["t"] <= 120_000
+    r.registra(vista(0.03, ["morto"]), t0 + 301 * 500)  # entro un minuto: niente doppione
+    assert len(r.scatole()) == 1
+    assert r.salva_ora(t0 + 400 * 500) is True
+    assert r.scatole()[0]["motivo"] == "salvata a mano"
+
+
+def test_comandi_un_tasto_una_azione_col_simulatore():
+    from navcom_tm.ponte import Comandi
+    from navcom_tm.simulatore import Copione, avvia
+    cop = Copione()
+    srv, porta = avvia(porta=0, passphrase="pp", copione=cop)
+    try:
+        c = Comandi(f"127.0.0.1:{porta}", "pp")
+        lista = c.azioni()
+        assert any(a["azione"] == "v_lights" for a in lista)
+        assert c.premi("v_lights")["esito"] == "ok"
+        assert cop.tasti["v_lights"] is False
+        assert c.premi("v_lights")["esito"] == "troppo_veloce"  # un tasto alla volta
+        import time as _t
+        _t.sleep(0.45)
+        assert c.premi("v_self_destruct")["esito"] == "sconosciuto"
+        sbagliato = Comandi(f"127.0.0.1:{porta}", "no")
+        assert "errore" in sbagliato.azioni()
+    finally:
+        srv.stop(0)
+
+
+def test_cors_e_post_protetti():
+    import http.client
+    import json as _j
+    import threading
+    from http.server import ThreadingHTTPServer
+    from navcom_tm.ponte import Stato, gestore
+    from navcom_tm.registro import Registro
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), gestore(Stato(), Registro(), None, web=False, sito=None))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        def chiedi(metodo, percorso, corpo=None, intest=None):
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=5)
+            c.request(metodo, percorso, body=corpo, headers=intest or {})
+            r = c.getresponse()
+            return r.status, dict(r.getheaders()), r.read()
+        st, h, _ = chiedi("GET", "/api/stato", intest={"Origin": "https://lorenzino10.github.io"})
+        assert st == 200 and h["Access-Control-Allow-Credentials"] == "true"
+        st, h, _ = chiedi("GET", "/api/stato", intest={"Origin": "http://127.0.0.1.evil.com"})
+        assert "Access-Control-Allow-Origin" not in h
+        st, _, _ = chiedi("POST", "/api/comando", _j.dumps({"azione": "v_lights"}), {"Content-Type": "application/json"})
+        assert st == 403  # senza X-NAVCOM
+        st, _, b = chiedi("POST", "/api/comando", _j.dumps({"azione": "v_lights"}), {"Content-Type": "application/json", "X-NAVCOM": "1"})
+        assert st == 403 and _j.loads(b)["esito"] == "spento"  # ponte senza --comandi
+        st, _, b = chiedi("GET", "/api/azioni")
+        assert _j.loads(b) == {"attivi": False, "azioni": []}
+    finally:
+        srv.shutdown()

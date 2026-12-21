@@ -24,6 +24,21 @@
   rifornimento, riparazione, spesa. In LIVE la sezione **💰 CONTI**: netto e aUEC/ora della sessione e di
   oggi, barre degli ultimi 7 giorni, contratti pagati con media, spese per motivo. Con il ponte acceso
   INCASSA nel PIANO DI VOLO non somma più la paga una seconda volta.
+- **Fase 3**: LIVE diviso in schede (SITUAZIONE, PLANCIA, CONTI, DIARIO, ALLARMI, SCATOLA NERA, LAG, CARRIERA).
+  - **🚀 PLANCIA**: ologramma 3D (WebGL2) con lo scafo colorato dalla salute, guscio scudi a 4 facce, lampo
+    rosso quando ti colpiscono, 10 spie, alimentazione, assistenze. Il modello è l'ologramma ufficiale RSI
+    (OpenCTM) che il ponte scarica **sul tuo PC** in `telemetria/cache/modelli` (mai nel repository);
+    altrimenti una sagoma generica. Decoder OpenCTM/LZMA di Juan Mellado (MIT) in `web/vendor/openctm-js`.
+  - **Tasti comando** (luci, porte, carrello, limitatore, ping...): spenti di serie. Si accendono solo con
+    `avvia_telemetria.bat comandi` e "Game Telemetry Actions" nel gioco. Un tuo clic = un'azione; scudi e
+    motori vanno premuti due volte. Gli allarmi non mandano mai comandi.
+  - **🔔 ALLARMI** a voce (italiano) e con suono: scudo per faccia, scafo, colpi, missili, carburante,
+    autonomia del piano, CrimeStat, armistizio, arrivo del quantum, scadenza del contratto. Gruppi spegnibili.
+  - **⬛ SCATOLA NERA**: il ponte tiene sempre gli ultimi 2 minuti (2 campioni al secondo) e li salva quando
+    muori, finisci a terra o la nave crolla; grafico scafo/scudi/velocità con colpi ed eventi.
+  - **📶 LAG**: FPS tuoi e del server, ping, pacchetti persi, GPU/CPU; dice se è colpa del server, della rete o del PC.
+  - **🏆 CARRIERA**: ore, salti, Gm, guadagni, luoghi e rotte più fatte, giornata migliore.
+  - Ponte: CORS con credenziali sistemato (dal sito pubblicato le richieste al ponte venivano bloccate).
 - Limiti del gioco: niente coordinate XYZ, solo il contratto tracciato, niente cargo in SCU, una sola
   percentuale di scafo. Schema `sc.game.telemetry.v1` dell'SDK 5.0.0: a ogni patch può cambiare.
 

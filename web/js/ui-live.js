@@ -6,6 +6,10 @@ import { driveProfile, stockDriveFor } from './flight/drives.js';
 import { fmtDist } from './flight/route.js';
 import { perDay, lastSession, paidContracts, spendByReason } from './live/money.js';
 import { loadWallet, saveWallet, mergeGameMoves } from './shop/wallet.js';
+import { checkAlarms, GROUPS } from './live/alarms.js';
+import { pushPerf, diagnose } from './live/perf.js';
+import { career } from './live/career.js';
+import { createShipView, decodeCTM, normalize, genericShip, healthColor, shieldColor } from './live/ship3d.js';
 
 const pct = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`);
 const n0 = (x) => Math.round(x).toLocaleString('it-IT');
@@ -84,7 +88,7 @@ export function initLive({ $, esc, live, geo, flight }) {
       <div><small>SCAFO</small><b class="lv-num">${pct(nave.scafo)}</b></div>
       <div><small>SCUDI</small><b class="lv-num">${sh ? pct(sh.livello) : '—'}</b>${sh?.facce?.length === 4 ? `<small>F ${pct(sh.facce[0])} · R ${pct(sh.facce[1])} · S ${pct(sh.facce[2])} · D ${pct(sh.facce[3])}</small>` : ''}</div>
       <div><small>VELOCITÀ</small><b class="lv-num">${vol ? (vol.velocita >= 10000 ? `${n0(vol.velocita / 1000)} km/s` : `${n0(vol.velocita)} m/s`) : '—'}</b></div></div>
-      <p class="dim">La PLANCIA completa (3D, spie, comandi) arriva nella fase 3.</p></div>` : '';
+      <p class="dim">Ologramma, spie e tasti nella scheda 🚀 PLANCIA.</p></div>` : '';
     return `<div class="lv-cards">${dove}${qtc}${aut}${con}${nv}</div>`;
   }
 
@@ -146,20 +150,265 @@ export function initLive({ $, esc, live, geo, flight }) {
     return moneyHtml;
   }
 
-  let pending = false;
+  // ================================================================== FASE 3
+  const VIEWS = [['situazione', '📍 SITUAZIONE'], ['plancia', '🚀 PLANCIA'], ['conti', '💰 CONTI'], ['diario', '📒 DIARIO'],
+    ['allarmi', '🔔 ALLARMI'], ['scatola', '⬛ SCATOLA NERA'], ['prestazioni', '📶 LAG'], ['carriera', '🏆 CARRIERA']];
+  let view = 'situazione';
+  try { view = localStorage.getItem('navcom.live.view') || view; } catch { /* */ }
+  if (!VIEWS.some(([k]) => k === view)) view = 'situazione';
+
+  // ---------------------------------------------------------------- allarmi (girano sempre, anche fuori da LIVE)
+  const AKEY = 'navcom.live.alarms';
+  const A = { voice: true, beep: true, groups: Object.fromEntries(Object.keys(GROUPS).map((g) => [g, true])) };
+  try { const x = JSON.parse(localStorage.getItem(AKEY) ?? 'null'); if (x) { Object.assign(A, x); A.groups = { ...Object.fromEntries(Object.keys(GROUPS).map((g) => [g, true])), ...x.groups }; } } catch { /* */ }
+  const saveA = () => { try { localStorage.setItem(AKEY, JSON.stringify(A)); } catch { /* */ } };
+  const amemo = {}; const alog = []; let audio = null;
+  function beep(level) {
+    if (!A.beep) return;
+    try {
+      audio ??= new AudioContext();
+      const t = audio.currentTime; const n = level === 'crit' ? 3 : level === 'warn' ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const o = audio.createOscillator(); const g = audio.createGain();
+        o.frequency.value = level === 'crit' ? 880 : level === 'warn' ? 660 : 520; o.type = 'square';
+        g.gain.setValueAtTime(0.0001, t + i * 0.18); g.gain.exponentialRampToValueAtTime(0.12, t + i * 0.18 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.14);
+        o.connect(g).connect(audio.destination); o.start(t + i * 0.18); o.stop(t + i * 0.18 + 0.16);
+      }
+    } catch { /* niente audio */ }
+  }
+  function say(text, level) {
+    beep(level);
+    if (!A.voice || !globalThis.speechSynthesis) return;
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'it-IT'; u.rate = 1.05;
+    const it = speechSynthesis.getVoices().find((x) => x.lang?.startsWith('it')); if (it) u.voice = it;
+    if (level === 'crit') speechSynthesis.cancel();
+    setTimeout(() => speechSynthesis.speak(u), 450);
+  }
+  function autonomyOk(v) {
+    const meters = flight?.planMeters?.(); if (!meters) return null;
+    const au = autonomy({ fuel: v?.nave?.volo?.quantum ?? null, rate: fuelRate(live.salti(), v?.nave?.nome ?? flight?.shipName?.()), meters });
+    return au.known ? au.ok || au.tight : null;
+  }
+  let lastSeq = null;
+  function alarms(p) {
+    const v = p.vista; if (!v || !p.fresco || v.seq === lastSeq) return;
+    lastSeq = v.seq;
+    for (const a of checkAlarms(v, amemo, Date.now(), { autonomyOk: autonomyOk(v) })) {
+      alog.unshift({ ...a, t: Date.now() }); alog.length = Math.min(alog.length, 40);
+      if (A.groups[a.group]) say(a.text, a.level);
+    }
+  }
+
+  // ---------------------------------------------------------------- lag
+  const perf = [];
+  function perfView() {
+    const d = diagnose(perf, Date.now());
+    const spark = (k, max, col, label, unit) => {
+      const pts = perf.filter((s) => s[k] != null);
+      if (pts.length < 2) return `<div class="lv-spark"><small>${label}</small><span class="dim">—</span></div>`;
+      const t0 = Math.max(Date.now() - 120000, pts[0].t); const span = Math.max(1000, Date.now() - t0); const top = max ?? Math.max(1, ...pts.map((s) => s[k])) * 1.15;
+      const path = pts.map((s, i) => `${i ? 'L' : 'M'}${(((s.t - t0) / span) * 300).toFixed(1)},${(60 - Math.min(1, s[k] / top) * 58).toFixed(1)}`).join('');
+      return `<div class="lv-spark"><small>${label}</small><b class="lv-num">${pts.at(-1)[k].toFixed(k === 'loss' ? 1 : 0)} ${unit}</b>
+        <svg viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="${label}, ultimi 2 minuti"><path d="${path}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg></div>`;
+    };
+    const cls = { ok: 'ok', dati: 'dim', server: 'warn', rete: 'warn', pc: 'warn' }[d.who];
+    const last = perf.at(-1);
+    return `<div class="panel lv-perf"><h3>📶 DIAGNOSTICA LAG</h3>
+      <div class="lv-verdict ${cls}"><b>${esc(d.title)}</b><span>${esc(d.detail)}</span></div>
+      <div class="lv-sparks">${spark('fps', null, '#3fd0ff', 'FPS TUOI', '')}${spark('sfps', 30, '#3fbf7f', 'FPS SERVER', '')}${spark('ping', null, '#e0a030', 'PING', 'ms')}${spark('loss', 10, '#e05050', 'PACCHETTI PERSI', '%')}${spark('gpu', null, '#b48cff', 'GPU', 'ms')}${spark('main', null, '#8a9ab5', 'CPU (thread principale)', 'ms')}</div>
+      <p class="dim">${last?.vram ? `VRAM ${last.vram[0]} / ${last.vram[1]} MB · ` : ''}${esc(live.get().vista?.debug?.shard ?? '')}. Ultimi 2 minuti; la diagnosi guarda gli ultimi 30 secondi. Server sotto 10 fps = colpa del server, ping alto o pacchetti persi = rete, fps bassi = PC.</p></div>`;
+  }
+
+  // ---------------------------------------------------------------- scatola nera
+  let boxes = null; let boxSel = null; let boxData = null;
+  async function loadBoxes() { const r = await live.api('/api/scatole?n=50'); boxes = Array.isArray(r.data) ? r.data : []; render(); }
+  async function openBox(id) { boxSel = id; boxData = null; render(); const r = await live.api(`/api/scatola?id=${id}`); boxData = r.data; render(); }
+  function boxChart(b) {
+    const c = b.campioni ?? []; if (c.length < 2) return '<p class="dim">Troppo pochi campioni.</p>';
+    const t1 = c.at(-1).t; const t0 = t1 - 120000; const X = (t) => (((t - t0) / 120000) * 600).toFixed(1);
+    const line = (k, col, top = 1) => { const p = c.filter((s) => s[k] != null); return p.length ? `<path d="${p.map((s, i) => `${i ? 'L' : 'M'}${X(s.t)},${(150 - Math.min(1, s[k] / top) * 140).toFixed(1)}`).join('')}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/>` : ''; };
+    const vmax = Math.max(1, ...c.map((s) => s.vel ?? 0));
+    const marks = c.filter((s) => s.eventi || (s.spie && (s.spie.hit || s.spie.misl))).map((s) => `<line x1="${X(s.t)}" x2="${X(s.t)}" y1="0" y2="150" stroke="${s.eventi ? '#fff' : '#e0505055'}" stroke-width="1"/>`).join('');
+    return `<svg class="lv-box" viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="Scafo, scudi e velocità negli ultimi 2 minuti">${marks}${line('vel', '#8a9ab5', vmax)}${line('scudi', '#3fd0ff')}${line('scafo', '#3fbf7f')}</svg>
+      <div class="lv-legend"><span style="--c:#3fbf7f">scafo</span><span style="--c:#3fd0ff">scudi</span><span style="--c:#8a9ab5">velocità (max ${n0(vmax)} m/s)</span><span style="--c:#e05050">colpi/missili</span><span style="--c:#fff">eventi</span><span class="dim">−120 s … 0</span></div>`;
+  }
+  function boxView() {
+    if (boxes === null) { loadBoxes(); return '<div class="panel"><p class="dim">Leggo la scatola nera…</p></div>'; }
+    const list = boxes.map((b) => `<li><button class="small${b.id === boxSel ? ' primary' : ''}" data-box="${b.id}">${new Date(b.t_ms).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</button> <b>${esc(b.motivo)}</b> <span class="dim">${esc(b.nave ?? '')}${b.luogo ? ` · ${esc(b.luogo)}` : ''}</span></li>`).join('');
+    let det = '';
+    if (boxSel && !boxData) det = '<p class="dim">Carico…</p>';
+    if (boxData?.campioni) {
+      const c = boxData.campioni; const end = c.at(-1);
+      const ev = c.filter((s) => s.eventi).map((s) => `${((s.t - end.t) / 1000).toFixed(1)} s: ${s.eventi.join(', ')}`);
+      const spie = [...new Set(c.flatMap((s) => Object.entries(s.spie ?? {}).map(([k, x]) => `${k} ${x}`)))];
+      det = `<h4>${esc(boxData.motivo)} · ${esc(boxData.nave ?? '')} ${boxData.luogo ? `· ${esc(boxData.luogo)}` : ''}</h4>${boxChart(boxData)}
+        <p>Alla fine: scafo <b>${pct(end.scafo)}</b>, scudi <b>${pct(end.scudi)}</b>${end.facce ? ` (F ${pct(end.facce[0])} · R ${pct(end.facce[1])} · S ${pct(end.facce[2])} · D ${pct(end.facce[3])})` : ''}, velocità <b>${end.vel != null ? n0(end.vel) : '—'} m/s</b>${end.quota != null ? `, quota radar ${n0(end.quota)} m` : ''}, quantum ${esc(end.qt ?? '—')}.</p>
+        ${ev.length ? `<p>Eventi: ${esc(ev.join(' · '))}</p>` : ''}${spie.length ? `<p>Spie accese: <span class="lv-hl">${esc(spie.join(', '))}</span></p>` : ''}
+        ${c.some((s) => s.fps != null) ? `<p class="dim">FPS minimi ${Math.min(...c.filter((s) => s.fps != null).map((s) => s.fps)).toFixed(0)}, ping massimo ${Math.max(...c.filter((s) => s.ping != null).map((s) => s.ping)).toFixed(0)} ms: se erano brutti, forse non era (solo) colpa tua.</p>` : ''}`;
+    }
+    return `<div class="panel lv-boxes"><h3>⬛ SCATOLA NERA <span class="lv-sp"></span><button class="small" id="lv-box-save">💾 SALVA ADESSO</button> <button class="small" id="lv-box-reload">↻</button></h3>
+      <p class="dim">Il ponte tiene sempre gli ultimi 2 minuti e li salva da solo quando muori, finisci a terra o la nave crolla (scafo sotto il 5%). Il tasto salva quelli di adesso.</p>
+      ${boxes.length ? `<ul class="lv-boxlist">${list}</ul>` : '<p>Nessun incidente registrato. Meglio così.</p>'}${det}</div>`;
+  }
+
+  // ---------------------------------------------------------------- carriera
+  function careerView() {
+    const k = career({ salti: live.salti(), visite: live.visite(), saldi: live.saldi(), sessioni: live.sessioni() });
+    const li = (a, f) => a.slice(0, 8).map(f).join('');
+    return `<div class="panel lv-career"><h3>🏆 CARRIERA ${k.since ? `<small class="dim">dal ${new Date(k.since).toLocaleDateString('it-IT')}</small>` : ''}</h3>
+      <div class="lv-grid lv-grid4">
+        <div><small>ORE IN GIOCO</small><b class="lv-num">${k.hours.toFixed(1)}</b></div>
+        <div><small>ORE IN QUANTUM</small><b class="lv-num">${k.qtHours.toFixed(1)}</b></div>
+        <div><small>SALTI</small><b class="lv-num">${k.jumps}</b>${k.broken ? `<small>${k.broken} interrotti</small>` : ''}</div>
+        <div><small>Gm PERCORSI</small><b class="lv-num">${k.gm.toFixed(0)}</b></div>
+        <div><small>GUADAGNATI</small><b class="lv-num ok">${n0(k.earned)}</b></div>
+        <div><small>SPESI</small><b class="lv-num warn">${n0(k.spent)}</b></div>
+        <div><small>CONTRATTI PAGATI</small><b class="lv-num">${k.paid}</b></div>
+        <div><small>aUEC / ORA</small><b class="lv-num">${k.perHour != null ? n0(k.perHour) : '—'}</b></div>
+      </div>
+      <p>${k.bestDay ? `Giornata migliore: <b>${esc(k.bestDay.day.split('-').reverse().join('/'))}</b> con <b>${n0(k.bestDay.net)}</b> aUEC. ` : ''}${k.longest ? `Salto più lungo: <b>${esc(k.longest.from ?? '?')} → ${esc(k.longest.to ?? '?')}</b>, ${k.longest.gm.toFixed(1)} Gm.` : ''}</p>
+      <div class="lv-two">
+        <div><h4>Luoghi più visitati</h4>${k.places.length ? `<table class="lv-t"><tbody>${li(k.places, (x) => `<tr><th scope="row">${esc(x.name)}</th><td class="r">${x.n}</td></tr>`)}</tbody></table>` : '<p class="dim">—</p>'}</div>
+        <div><h4>Rotte più fatte</h4>${k.routes.length ? `<table class="lv-t"><tbody>${li(k.routes, (x) => `<tr><th scope="row">${esc(x.route)}</th><td class="r">${x.n}×</td><td class="r dim">${x.gm.toFixed(0)} Gm</td></tr>`)}</tbody></table>` : '<p class="dim">—</p>'}</div>
+        <div><h4>Navi</h4>${k.ships.length ? `<table class="lv-t"><tbody>${li(k.ships, (x) => `<tr><th scope="row">${esc(x.name)}</th><td class="r">${x.n} salti</td></tr>`)}</tbody></table>` : '<p class="dim">—</p>'}</div>
+      </div><p class="dim">Conta solo quello che il ponte ha visto: le ore di gioco senza ponte acceso non ci sono.</p></div>`;
+  }
+
+  // ---------------------------------------------------------------- allarmi (impostazioni)
+  function alarmView() {
+    return `<div class="panel lv-alarms"><h3>🔔 ALLARMI</h3>
+      <div class="lv-opts"><label><input type="checkbox" id="lv-a-voice" ${A.voice ? 'checked' : ''}> voce (italiano)</label>
+      <label><input type="checkbox" id="lv-a-beep" ${A.beep ? 'checked' : ''}> suono</label>
+      <button class="small" id="lv-a-test">▶ PROVA</button></div>
+      <div class="lv-opts">${Object.entries(GROUPS).map(([g, t]) => `<label><input type="checkbox" data-ag="${g}" ${A.groups[g] ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>
+      <p class="dim">Il browser fa parlare la pagina solo dopo un tuo clic: dopo averla aperta premi PROVA una volta. Funziona anche con NAVCOM in un'altra scheda o sul secondo monitor. Gli allarmi avvisano e basta: non toccano mai il gioco.</p>
+      <h4>Ultimi avvisi</h4>${alog.length ? `<ul class="lv-alog">${alog.map((a) => `<li class="${a.level}"><span class="dim">${new Date(a.t).toLocaleTimeString('it-IT')}</span> ${esc(a.text)}${A.groups[a.group] ? '' : ' <small class="dim">(muto)</small>'}</li>`).join('')}</ul>` : '<p class="dim">Nessun avviso finora.</p>'}</div>`;
+  }
+
+  // ---------------------------------------------------------------- plancia
+  const SPIE = { pwr: 'PWR', wpn: 'WPN', thr: 'THR', shld: 'SHLD', cool: 'COOL', qdrv: 'QDRV', radr: 'RADR', prox: 'PROX', hit: 'HIT', misl: 'MISL' };
+  const TASTI = [['v_lights', '💡 Luci'], ['v_toggle_all_doors', '🚪 Porte'], ['v_toggle_all_doorlocks', '🔒 Blocco porte'], ['v_toggle_landing_system', '🛬 Carrello'],
+    ['v_vtol_toggle', 'VTOL'], ['v_ifcs_speed_limiter_toggle', 'Limitatore'], ['v_ifcs_proximity_assist_toggle', 'Assist. prossimità'], ['v_ifcs_toggle_gforce_safety', 'G-safe'],
+    ['v_ifcs_vector_decoupling_toggle', 'Decoupled'], ['v_master_mode_set_scm', 'Modo SCM'], ['v_invoke_ping', '📡 Ping radar'],
+    ['v_power_toggle_shields', '⚠ Scudi on/off'], ['v_power_toggle_thrusters', '⚠ Motori on/off'], ['v_power_toggle_weapons', 'Armi on/off']];
+  const RISKY = new Set(['v_power_toggle_shields', 'v_power_toggle_thrusters']);
+  let view3d = null; let meshFor = null; let meshNote = ''; let azioni = null; let armed = null; let cmdMsg = '';
+  const MKEY = 'navcom.live.model';
+  let morient = {}; try { morient = JSON.parse(localStorage.getItem(MKEY) ?? '{}'); } catch { /* */ }
+  async function loadMesh(name) {
+    meshFor = name ?? '';
+    const o = morient[meshFor] ?? {};
+    let mesh = null;
+    if (name && live.on()) {
+      meshNote = 'Scarico l\'ologramma ufficiale RSI sul tuo PC (la prima volta, ~5 MB)…'; renderSide();
+      const b = await live.bytes(`/api/modello?nave=${encodeURIComponent(name)}`);
+      if (b) { try { const raw = decodeCTM(b); mesh = normalize(raw, { upAxis: o.up ?? null, flip: !!o.flip }); meshNote = `Ologramma RSI di ${name} (${n0(raw.triangles)} triangoli), tenuto sul tuo PC.`; } catch (e) { meshNote = `Ologramma non leggibile (${e.message ?? e}): sagoma generica.`; } }
+      else meshNote = `Nessun ologramma per ${name}: sagoma generica. Puoi mettere un file .ctm in telemetria/cache/modelli/.`;
+    } else meshNote = name ? 'Ponte spento: sagoma generica.' : 'Nessuna nave: sagoma generica.';
+    view3d?.setMesh(mesh ?? genericShip());
+    renderSide();
+  }
+  function ensure3d() {
+    const host = $('lv-3d'); if (!host || view3d) return;
+    const cv = document.createElement('canvas'); cv.className = 'lv-canvas'; cv.setAttribute('aria-label', 'Ologramma della nave con scudi'); host.prepend(cv);
+    view3d = createShipView(cv, () => { const n = live.get().vista?.nave; return { scafo: n?.scafo ?? null, facce: n?.scudi?.facce ?? [] }; });
+    if (!view3d.ok) { host.innerHTML = '<p class="err">Il browser non ha WebGL2.</p>'; return; }
+    loadMesh(live.get().vista?.nave?.nome ?? flight?.shipName?.());
+  }
+  async function loadAzioni() { const r = await live.api('/api/azioni'); azioni = r.data ?? { attivi: false, azioni: [] }; renderSide(); }
+  function side() {
+    const v = live.get().vista; const nave = v?.nave;
+    const sh = nave?.scudi; const vol = nave?.volo; const f = sh?.facce ?? [];
+    const spie = Object.entries(SPIE).map(([k, l]) => { const x = nave?.spie?.[k]; const c = !x ? 'off' : x === 'ok' ? 'ok' : x === 'spenta' ? 'off' : x.startsWith('grave') ? 'bad' : 'warn'; return `<span class="lv-spia ${c}${x?.endsWith('lampeggia') ? ' blink' : ''}" title="${esc(x ?? '—')}">${l}</span>`; }).join('');
+    const pw = nave?.power ? Object.entries(nave.power).map(([k, x]) => `<span class="lv-pw ${x ? 'ok' : 'off'}">${esc(k)}</span>`).join('') : '';
+    const as = vol?.assist ? Object.entries(vol.assist).filter(([, x]) => x != null).map(([k, x]) => `<span class="lv-pw ${x ? 'ok' : 'off'}">${esc(k)}</span>`).join('') : '';
+    const fbox = (i, lab) => `<div class="lv-face" style="--c:rgba(${shieldColor(f[i]).slice(0, 3).map((x) => Math.round(x * 255)).join(',')},1)"><small>${lab}</small><b>${pct(f[i])}</b></div>`;
+    let cmd = '';
+    if (azioni === null) { if (live.on()) loadAzioni(); }
+    else if (!azioni.attivi) cmd = '<p class="dim">Tasti comando spenti. Per accenderli avvia <code>avvia_telemetria.bat comandi</code> e nel gioco metti <b>Game Telemetry Actions = Sì</b>. Ogni tasto manda <b>una</b> azione quando lo premi tu; niente di automatico.</p>';
+    else if (azioni.errore) cmd = `<p class="warn">${esc(azioni.errore)}</p>`;
+    else {
+      const have = new Set(azioni.azioni.map((a) => a.azione));
+      const btn = TASTI.filter(([k]) => have.has(k)).map(([k, l]) => `<button class="small${armed === k ? ' primary' : ''}" data-cmd="${k}">${armed === k ? 'PREMI ANCORA' : l}</button>`).join('');
+      cmd = `<div class="lv-cmds">${btn || '<span class="dim">Il gioco non offre comandi adesso (non sei ai comandi?).</span>'}</div><p class="dim">${esc(cmdMsg)} Quelli con ⚠ vanno premuti due volte.</p>`;
+    }
+    return `<h3>🚀 ${esc(nave?.nome ?? 'nessuna nave')}</h3>
+      ${nave ? `<div class="lv-grid"><div><small>SCAFO</small><b class="lv-num" style="color:rgb(${healthColor(nave.scafo).map((x) => Math.round(x * 255)).join(',')})">${pct(nave.scafo)}</b></div>
+        <div><small>SCUDI</small><b class="lv-num">${pct(sh?.livello)}</b></div><div><small>MODO</small><b class="lv-num">${esc(nave.modo ?? '—')}</b></div></div>
+      <div class="lv-faces">${fbox(0, 'ANTERIORE')}${fbox(2, 'SINISTRO')}${fbox(3, 'DESTRO')}${fbox(1, 'POSTERIORE')}</div>
+      <div class="lv-spie">${spie}</div>
+      <p>Luci <b>${nave.luci ? 'accese' : 'spente'}</b> · porte <b>${nave.porte ? `${nave.porte.aperte ? 'aperte' : 'chiuse'}${nave.porte.bloccate ? ', bloccate' : ''}` : '—'}</b> · carrello <b>${esc(vol?.carrello ?? '—')}</b>${vol?.a_terra ? ' · a terra' : ''}</p>
+      ${pw ? `<div class="lv-pws"><small>ALIMENTAZIONE</small>${pw}</div>` : ''}${as ? `<div class="lv-pws"><small>ASSISTENZE</small>${as}</div>` : ''}
+      <h4>TASTI COMANDO</h4>${cmd}` : '<p class="dim">Siediti ai comandi di una nave per vedere la plancia.</p>'}
+      <p class="dim">${esc(meshNote)} Trascina per girare, rotella per lo zoom, doppio clic ferma la rotazione. <button class="small" id="lv-m-flip">↺ gira prua</button> <button class="small" id="lv-m-up">⇅ cambia asse</button></p>
+      <p class="dim">Il gioco manda uno scafo solo (non i singoli pezzi) e 4 facce di scudo: l'ologramma è colorato con quelli.</p>`;
+  }
+  function renderSide() { const el = $('lv-side'); if (el && view === 'plancia') el.innerHTML = side(); }
+  async function press(k) {
+    if (RISKY.has(k) && armed !== k) { armed = k; renderSide(); setTimeout(() => { if (armed === k) { armed = null; renderSide(); } }, 3000); return; }
+    armed = null; cmdMsg = 'Mando…'; renderSide();
+    const r = await live.api('/api/comando', { body: { azione: k } });
+    const e = r.data?.esito;
+    cmdMsg = e === 'ok' ? `✓ ${TASTI.find(([x]) => x === k)?.[1] ?? k}` : e === 'filtered' ? 'Il gioco l\'ha bloccato adesso (menu, filmato, pilota a terra).' : e === 'rate_limited' ? 'Troppo presto, riprova.' : `Non fatto: ${r.data?.messaggio ?? e ?? r.status}`;
+    renderSide();
+  }
+
+  // ---------------------------------------------------------------- disegno
+  let pending = false; let lastShip = null; let lastHtml = null;
   function render() {
     if (pending) return; pending = true;
     requestAnimationFrame(() => {
       pending = false;
       if (!$('tab-live')?.classList.contains('active')) return;
       const p = live.get();
-      box.innerHTML = header(p) + (p.vista ? cards(p) : help()) + money() + diary();
-      $('lv-on')?.addEventListener('click', () => live.start());
-      $('lv-off')?.addEventListener('click', () => live.stop());
+      if (!$('lv-h')) {
+        box.innerHTML = `<div id="lv-h"></div><nav class="lv-nav" role="tablist">${VIEWS.map(([k, l]) => `<button role="tab" data-lv="${k}">${l}</button>`).join('')}</nav>
+          <div id="lv-v"></div><div id="lv-pl" class="lv-pl" hidden><div id="lv-3d" class="panel lv-3d"></div><div id="lv-side" class="panel lv-side"></div></div>`;
+        box.querySelector('.lv-nav').addEventListener('click', (e) => { const b = e.target.closest('[data-lv]'); if (!b) return; view = b.dataset.lv; try { localStorage.setItem('navcom.live.view', view); } catch { /* */ } if (view === 'scatola') boxes = null; if (view === 'carriera') live.refreshVisite(); render(); });
+        box.addEventListener('click', onClick);
+        box.addEventListener('change', onChange);
+      }
+      $('lv-h').innerHTML = header(p);
+      for (const b of box.querySelectorAll('[data-lv]')) b.setAttribute('aria-selected', String(b.dataset.lv === view));
+      const pl = view === 'plancia';
+      $('lv-pl').hidden = !pl; $('lv-v').hidden = pl;
+      if (pl) {
+        ensure3d();
+        const ship = p.vista?.nave?.nome ?? null;
+        if (view3d?.ok && ship && ship !== lastShip && ship !== meshFor) loadMesh(ship);
+        lastShip = ship ?? lastShip;
+        renderSide();
+        return;
+      }
+      const html = {
+        situazione: () => (p.vista ? cards(p) : help()),
+        conti: money, diario: diary, allarmi: alarmView, scatola: boxView, prestazioni: perfView, carriera: careerView,
+      }[view]?.() ?? '';
+      if (html !== lastHtml) { $('lv-v').innerHTML = html; lastHtml = html; }
     });
   }
-  live.subscribe(render);
+  function onClick(e) {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'lv-on') live.start();
+    else if (t.id === 'lv-off') live.stop();
+    else if (t.id === 'lv-a-test') { beep('warn'); A.voice && say('Prova allarmi NAVCOM. Scudo posteriore al trenta per cento.', 'info'); }
+    else if (t.id === 'lv-box-reload') { boxes = null; render(); }
+    else if (t.id === 'lv-box-save') { live.api('/api/scatola', { body: {} }).then((r) => { boxes = null; if (!r.data?.salvata) cmdMsg = ''; render(); }); }
+    else if (t.dataset.box) openBox(+t.dataset.box);
+    else if (t.dataset.cmd) press(t.dataset.cmd);
+    else if (t.id === 'lv-m-flip' || t.id === 'lv-m-up') {
+      const o = morient[meshFor] ?? {};
+      if (t.id === 'lv-m-flip') o.flip = !o.flip; else o.up = ((o.up ?? -1) + 1) % 3;
+      morient[meshFor] = o; try { localStorage.setItem(MKEY, JSON.stringify(morient)); } catch { /* */ }
+      loadMesh(meshFor || null);
+    }
+  }
+  function onChange(e) {
+    const t = e.target;
+    if (t.id === 'lv-a-voice') A.voice = t.checked; else if (t.id === 'lv-a-beep') A.beep = t.checked; else if (t.dataset.ag) A.groups[t.dataset.ag] = t.checked; else return;
+    saveA(); render();
+  }
+  live.subscribe((p) => { alarms(p); pushPerf(perf, p.vista?.debug, Date.now()); render(); });
   if (live.wanted()) live.start();
-  return { show: () => { lastSalti = null; lastSaldi = null; render(); if (live.on()) { live.refreshSalti(); live.refreshMoney(); } } };
+  return { show: () => { lastSalti = null; lastSaldi = null; render(); if (live.on()) { live.refreshSalti(); live.refreshMoney(); live.refreshVisite(); } } };
 }
-

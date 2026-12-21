@@ -46,6 +46,23 @@ Il collegamento non è cifrato (HTTP): usalo solo sul Wi-Fi di casa.
 - **CONTI** (fase 2, `live/money.js`): saldo, netto della sessione e di oggi con aUEC/ora, barre degli
   ultimi 7 giorni, contratti pagati (volte, totale, media), spese per motivo, ultimi movimenti.
 
+- **Fase 3**: PLANCIA 3D (`live/ship3d.js`), ALLARMI (`live/alarms.js`), LAG (`live/perf.js`),
+  CARRIERA (`live/career.js`), SCATOLA NERA (registro del ponte).
+
+## Tasti comando (spenti di serie)
+
+`avvia_telemetria.bat comandi` (opzione `--comandi`) + nel gioco **Game Telemetry Actions = Sì**.
+`POST /api/comando {"azione": "v_lights"}` con intestazione `X-NAVCOM: 1` (un altro sito non può
+mandarla). Un'azione per clic, al massimo una ogni 0,4 s, solo fra quelle che il gioco elenca
+(`ListTriggerableActions`). Licenza SDK: l'azione la deve decidere il giocatore; niente automatismi.
+
+## Ologramma 3D
+
+`/api/modello?nave=<nome>`: il ponte scarica l'ologramma OpenCTM dal sito RSI la prima volta e lo tiene
+in `telemetria/cache/modelli/<nome>.ctm` (ignorata da git). Oggi conosce solo la Liberator; per altre
+navi metti tu un file `.ctm` con il nome giusto (es. `anvil_liberator.ctm`). I pulsanti "gira prua" e
+"cambia asse" sistemano l'orientamento se il file è girato.
+
 ## Registro (`telemetria/dati/registro.sqlite3`)
 
 | Tabella | Contenuto |
@@ -53,10 +70,12 @@ Il collegamento non è cifrato (HTTP): usalo solo sul Wi-Fi di casa.
 | `salti` | inizio/fine, durata, nave, partenza, destinazione e arrivo vero, distanza, carburante quantum prima e dopo, completo o interrotto |
 | `visite` | ogni cambio del luogo più interno con nome (lo spazio aperto non conta) |
 | `saldo` | ogni cambio del saldo aUEC con delta e **motivo dedotto**: `paga contratto: <titolo>` se il contratto tracciato si chiude o sparisce entro 2 minuti, `rifornimento`/`riparazione` se carburante (+2%) o scafo (+1%) salgono entro 2 minuti dalla spesa, altrimenti `entrata`/`spesa` |
+| `scatole` | scatola nera: motivo (morte, a terra, nave distrutta, salvata a mano), nave, luogo, 2 minuti di campioni |
 | `sessioni` | periodi di gioco col ponte acceso (una pausa di oltre 10 minuti apre una sessione nuova), saldo a inizio e fine |
 
 API del ponte: `/api/stato`, `/api/flusso` (Server-Sent Events, 1–20 Hz), `/api/salti`, `/api/visite`,
-`/api/saldo`, `/api/sessioni`.
+`/api/saldo`, `/api/sessioni`, `/api/scatole`, `/api/scatola?id=`, `/api/modello?nave=`, `/api/azioni`;
+POST `/api/scatola` (salva adesso) e `/api/comando`.
 
 ## Limiti (dal gioco, non da NAVCOM)
 
