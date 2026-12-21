@@ -23,6 +23,11 @@ Opzioni: `avvia_telemetria.bat telefono` (rete di casa, vedi sotto), `avvia_tele
 
 ## Telefono e Google Authenticator
 
+Da 4.4.0 (fine): `avvia_telemetria.bat` senza niente accende TUTTO (PC + telefono + tasti comando);
+`solopc` e `senzatasti` li tolgono. La prima volta si apre da solo `/abbina` con due QR: uno per
+Authenticator, uno con l'indirizzo da aprire sul telefono.
+
+
 Con `telefono` il ponte ascolta su tutta la rete di casa e **ogni pagina** chiede un codice TOTP:
 1. sul PC apri `http://127.0.0.1:8765/abbina` (si apre solo dal PC) e scansiona il QR con Google
    Authenticator;

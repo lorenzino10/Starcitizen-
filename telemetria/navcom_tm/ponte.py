@@ -262,7 +262,8 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
                     return self._statico("qrcode-generator-1.4.4.js", radice=STATIC)
                 if (q.get("nuovo") or [""])[0] == "1":
                     accesso.rinnova()
-                return self._html(ABBINA.format(uri=html.escape(accesso.uri()), segreto=html.escape(accesso.segreto_leggibile())))
+                tel = f"http://{ip_lan() or '127.0.0.1'}:{self.server.server_address[1]}/"
+                return self._html(ABBINA.format(uri=html.escape(accesso.uri()), segreto=html.escape(accesso.segreto_leggibile()), telefono=html.escape(tel)))
             if not self._permesso():
                 if u.path.startswith("/api/"):
                     return self._json({"errore": "accesso: apri /accedi e inserisci il codice di Google Authenticator"}, 401)
@@ -439,11 +440,17 @@ MODULO = """<h1>Ponte NAVCOM</h1><p>Apri Google Authenticator e scrivi il codice
 <form method="post" action="/accedi"><input name="codice" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{{6,7}}" maxlength="7" required autofocus>
 <button type="submit">Entra</button></form><p class="err">{msg}</p><p class="n">Il telefono resta abbinato per 30 giorni.</p>"""
 
-ABBINA = """<h1>Abbina il telefono</h1><p>1. In Google Authenticator tocca <b>+</b> e <b>Scansiona un codice QR</b>.</p>
-<div id="qr"></div><p class="n">Se non puoi scansionare, scegli "Inserisci una chiave" e scrivi:<br><code>{segreto}</code></p>
-<p>2. Sull'Honor apri l'indirizzo del ponte e inserisci il codice a 6 cifre.</p>
-<a class="b" href="/abbina?nuovo=1">Nuovo segreto (scollega tutti i telefoni)</a>
-<script src="/ponte/qrcode.js"></script><script>var q=qrcode(0,'M');q.addData("{uri}".replace(/&amp;/g,'&'));q.make();document.getElementById('qr').innerHTML=q.createSvgTag(6,0);</script>"""
+ABBINA = """<h1>📱 Collega il telefono</h1>
+<p class="n">Telefono e PC sullo stesso Wi-Fi di casa. Si fa una volta sola (il telefono resta ricordato 30 giorni).</p>
+<div class="due"><div><h2>1 · Google Authenticator</h2><p>Apri Authenticator, tocca <b>+</b> › <b>Scansiona un codice QR</b> e inquadra questo:</p>
+<div id="qr1"></div><p class="n">Se non riesci: "Inserisci una chiave" e scrivi <code>{segreto}</code></p></div>
+<div><h2>2 · Apri NAVCOM</h2><p>Inquadra questo con la <b>fotocamera</b> del telefono e apri il link:</p>
+<div id="qr2"></div><p><code>{telefono}</code></p><p>Scrivi il codice a 6 cifre di Authenticator e sei dentro.</p></div></div>
+<p><a class="b" href="/">Fatto: vai a NAVCOM su questo PC</a> &nbsp; <a class="n" href="/abbina?nuovo=1">Nuovo segreto (scollega tutti i telefoni)</a></p>
+<style>.due{{display:flex;flex-wrap:wrap;gap:30px}}.due>div{{flex:1 1 280px}}h2{{font-size:1rem;color:#3fd0ff}}#qr1 svg,#qr2 svg{{background:#fff;padding:8px}}</style>
+<script src="/ponte/qrcode.js"></script><script>
+function qr(id,t){{var q=qrcode(0,'M');q.addData(t);q.make();document.getElementById(id).innerHTML=q.createSvgTag(6,0);}}
+qr('qr1',"{uri}".replace(/&amp;/g,'&'));qr('qr2',"{telefono}");</script>"""
 
 
 def scarica_sito(base, rel, timeout=6):
@@ -538,6 +545,7 @@ def main(argv=None):
     ap.add_argument("--prova", action="store_true", help="usa il simulatore al posto del gioco")
     ap.add_argument("--db", default=None, help="file SQLite del registro")
     ap.add_argument("--comandi", action="store_true", help="accende i TASTI COMANDO della PLANCIA (un tasto = un'azione, mai automatici)")
+    ap.add_argument("--no-browser", action="store_true", help="non aprire il browser all'avvio")
     ap.add_argument("--sito", default=SITO, help="da dove prendere la pagina NAVCOM ('' = solo file locali)")
     a = ap.parse_args(argv)
 
@@ -576,6 +584,10 @@ def main(argv=None):
         print(f" NAVCOM sul telefono:  http://{ip_lan() or 'IP-DEL-PC'}:{a.porta}/   (solo Wi-Fi di casa, codice Google Authenticator)")
         print(f" Abbina il telefono:   apri http://127.0.0.1:{a.porta}/abbina su QUESTO PC e scansiona il QR")
     print(" Per chiudere: chiudi questa finestra o premi Ctrl+C.\n")
+    if not a.no_browser:  # la prima volta col telefono si apre la pagina con i QR, poi NAVCOM
+        import webbrowser
+        primo = a.lan and not cfg.get("sessioni")
+        threading.Timer(1.5, webbrowser.open, args=(f"http://127.0.0.1:{a.porta}/{'abbina' if primo else ''}",)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

@@ -3,10 +3,10 @@ setlocal EnableDelayedExpansion
 title NAVCOM - PONTE TELEMETRIA
 cd /d "%~dp0"
 
-rem  Uso:  avvia_telemetria.bat            -> solo questo PC
-rem        avvia_telemetria.bat telefono   -> anche il telefono sul Wi-Fi di casa (codice Google Authenticator)
+rem  Uso:  avvia_telemetria.bat            -> TUTTO: PC + telefono/tablet sul Wi-Fi di casa + tasti comando
+rem        avvia_telemetria.bat solopc     -> solo questo PC (niente telefono)
+rem        avvia_telemetria.bat senzatasti -> niente tasti comando (solo lettura)
 rem        avvia_telemetria.bat prova      -> dati finti dal simulatore, senza il gioco
-rem        avvia_telemetria.bat comandi    -> accende i TASTI COMANDO della PLANCIA (si combinano: telefono comandi)
 
 set "PY="
 py -3.12 --version >nul 2>&1 && set "PY=py -3.12"
@@ -30,13 +30,15 @@ if errorlevel 1 (
     copy /y requirements.txt ".venv\requirements.installed" >nul
 )
 
-set "OPZ="
+set "LAN=--lan"
+set "CMD=--comandi"
+set "PROVA="
 for %%A in (%*) do (
-    if /i "%%~A"=="telefono" set "OPZ=!OPZ! --lan"
-    if /i "%%~A"=="prova" set "OPZ=!OPZ! --prova"
-    if /i "%%~A"=="comandi" set "OPZ=!OPZ! --comandi"
+    if /i "%%~A"=="solopc" set "LAN="
+    if /i "%%~A"=="senzatasti" set "CMD="
+    if /i "%%~A"=="prova" set "PROVA=--prova"
 )
-start "" /b cmd /c "ping -n 4 127.0.0.1 >nul & start http://127.0.0.1:8765/"
+set "OPZ=%LAN% %CMD% %PROVA%"
 cd telemetria
 "..\.venv\Scripts\python.exe" -m navcom_tm %OPZ%
 goto :eof
