@@ -294,6 +294,8 @@ export function initLive({ $, esc, live, geo, flight }) {
   const RISKY = new Set(['v_power_toggle_shields', 'v_power_toggle_thrusters']);
   let view3d = null; let meshFor = null; let meshNote = ''; let azioni = null; let armed = null; let cmdMsg = '';
   const MKEY = 'navcom.live.model';
+  // Ologramma spento di serie (Lorenzo 21/12: "togli ologramma"); si riaccende da ℹ in fondo alla plancia
+  let holoOn = false; try { holoOn = localStorage.getItem('navcom.live.holo') === '1'; } catch { /* */ }
   const FLIP = { 'Anvil Liberator': true }; // ologrammi RSI con la prua verso -z (controllato sui motori)
   let morient = {}; try { morient = JSON.parse(localStorage.getItem(MKEY) ?? '{}'); } catch { /* */ }
   async function loadMesh(name) {
@@ -344,9 +346,10 @@ export function initLive({ $, esc, live, geo, flight }) {
       <p>Luci <b>${nave.luci ? 'accese' : 'spente'}</b> · porte <b>${nave.porte ? `${nave.porte.aperte ? 'aperte' : 'chiuse'}${nave.porte.bloccate ? ', bloccate' : ''}` : '—'}</b> · carrello <b>${esc(vol?.carrello ?? '—')}</b>${vol?.a_terra ? ' · a terra' : ''}</p>
       ${pw ? `<div class="lv-pws"><small>ALIMENTAZIONE</small>${pw}</div>` : ''}${as ? `<div class="lv-pws"><small>ASSISTENZE</small>${as}</div>` : ''}
       <h4>TASTI COMANDO</h4>${cmd}` : '<p class="dim">Siediti ai comandi di una nave per vedere la plancia.</p>'}
-      <details class="lv-more"${moreOpen ? ' open' : ''}><summary>ℹ ologramma</summary><p class="dim">${esc(meshNote)} Trascina per girare, rotella o due dita per lo zoom, doppio tocco ferma la rotazione.</p>
+      <details class="lv-more"${moreOpen ? ' open' : ''}><summary>ℹ ologramma</summary>
+      <p><label><input type="checkbox" id="lv-holo" ${holoOn ? 'checked' : ''}> mostra l'ologramma 3D della nave</label></p>${holoOn ? `<p class="dim">${esc(meshNote)} Trascina per girare, rotella o due dita per lo zoom, doppio tocco ferma la rotazione.</p>
       <p><button class="small" id="lv-m-flip">↺ gira prua</button> <button class="small" id="lv-m-up">⇅ cambia asse</button></p>
-      <p class="dim">Il gioco manda uno scafo solo (non i singoli pezzi) e 4 facce di scudo: l'ologramma è colorato con quelli.</p></details>`;
+      <p class="dim">Il gioco manda uno scafo solo (non i singoli pezzi) e 4 facce di scudo: l'ologramma è colorato con quelli.</p>` : ''}</details>`;
   }
   function renderSide() { const el = $('lv-side'); if (el && view === 'plancia') el.innerHTML = side(); }
   async function press(k) {
@@ -380,9 +383,10 @@ export function initLive({ $, esc, live, geo, flight }) {
       const pl = view === 'plancia';
       $('lv-pl').hidden = !pl; $('lv-v').hidden = pl;
       if (pl) {
-        ensure3d();
+        $('lv-pl').classList.toggle('noholo', !holoOn); $('lv-3d').hidden = !holoOn;
+        if (holoOn) ensure3d();
         const ship = p.vista?.nave?.nome ?? null;
-        if (view3d?.ok && ship && ship !== lastShip && ship !== meshFor) loadMesh(ship);
+        if (holoOn && view3d?.ok && ship && ship !== lastShip && ship !== meshFor) loadMesh(ship);
         lastShip = ship ?? lastShip;
         renderSide();
         return;
@@ -426,6 +430,7 @@ export function initLive({ $, esc, live, geo, flight }) {
   try { cpOn = localStorage.getItem('navcom.live.cockpit') === '1'; if (cpOn) view = 'plancia'; } catch { /* */ }
   function onChange(e) {
     const t = e.target;
+    if (t.id === 'lv-holo') { holoOn = t.checked; try { localStorage.setItem('navcom.live.holo', holoOn ? '1' : '0'); } catch { /* */ } render(); return; }
     if (t.id === 'lv-a-voice') A.voice = t.checked; else if (t.id === 'lv-a-beep') A.beep = t.checked; else if (t.dataset.ag) A.groups[t.dataset.ag] = t.checked; else return;
     saveA(); render();
   }
