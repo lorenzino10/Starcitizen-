@@ -8,12 +8,13 @@ import { makeTimeModel, fmtDur, fmtClock, TIMING_DEFAULTS } from './flight/timin
 import { DRIVES, SHIPS, driveProfile, stockDriveFor, shipInfo } from './flight/drives.js';
 import { initImport } from './ui-import.js';
 import { loadWallet, saveWallet, addMoney } from './shop/wallet.js';
+import { matchPlace, calibrate, fuelRate, autonomy, stepTracker, fmtEta } from './live/model.js';
 
 const KINDS = new Set(['station', 'gateway', 'city', 'outpost', 'poi', 'personal']);
 const SYS = { stanton: 'Stanton', pyro: 'Pyro', nyx: 'Nyx' };
 const n0 = (x) => Math.round(x).toLocaleString('it-IT');
 
-export function initFlight({ $, esc, geo, home }) {
+export function initFlight({ $, esc, geo, home, live = null }) {
   let S = loadFlight();
   let plan = null; let editing = null; let geoReady = false;
   const G = () => geo();
@@ -84,8 +85,11 @@ export function initFlight({ $, esc, geo, home }) {
     const t = timing();
     $('fl-drive').innerHTML = Object.entries(DRIVES).map(([id, d]) => `<option value="${id}"${id === t.drive ? ' selected' : ''}>${esc(d[0])} (taglia ${d[1]}, ${Math.round(d[2] / 1e6)} Mm/s)</option>`).join('');
     $('fl-stop').value = t.stopMin; $('fl-surf').value = t.surfaceMin; $('fl-jump').value = t.jumpMin; $('fl-align').value = t.alignS;
-    $('fl-tsum').textContent = `drive ${DRIVES[t.drive]?.[0] ?? '?'} · sosta ${t.stopMin} min`;
+    const cal = calib();
+    $('fl-tsum').textContent = `drive ${DRIVES[t.drive]?.[0] ?? '?'} · sosta ${t.stopMin} min${cal.n >= 3 ? ` · tarato ×${cal.factor.toFixed(2)} su ${cal.n} salti veri` : ''}`;
   }
+  /** Taratura dei tempi quantum dai salti registrati dal ponte (DIARIO VOLI); 1 se non ci sono dati. */
+  const calib = () => (live && S.timing?.useCalib !== false ? calibrate(live.salti(), S.ship?.name, driveProfile(timing().drive)) : { factor: 1, n: 0 });
   const setT = (k, v) => { S.timing = { ...timing(), [k]: v }; save(); renderTiming(); render(); };
   $('fl-drive').onchange = () => { S.timing = { ...timing(), drive: $('fl-drive').value, driveSetByUser: true }; save(); renderTiming(); render(); };
   for (const [id, k] of [['fl-stop', 'stopMin'], ['fl-surf', 'surfaceMin'], ['fl-jump', 'jumpMin'], ['fl-align', 'alignS']]) $(id).onchange = () => { const v = +$(id).value; setT(k, v >= 0 ? v : TIMING_DEFAULTS[k]); };
@@ -200,7 +204,7 @@ export function initFlight({ $, esc, geo, home }) {
       $('fl-undo').hidden = !S.history.length; return;
     }
     const t = timing();
-    const tm = makeTimeModel({ geo: G(), drive: driveProfile(t.drive), alignS: t.alignS, stopMin: t.stopMin, surfaceMin: t.surfaceMin, jumpMin: t.jumpMin });
+    const tm = makeTimeModel({ geo: G(), drive: driveProfile(t.drive), alignS: t.alignS, stopMin: t.stopMin, surfaceMin: t.surfaceMin, jumpMin: t.jumpMin, qtFactor: calib().factor });
     const t0 = Date.now();
     const shipCap = S.ship?.cap > 0 ? S.ship.cap : null;
     // stiva vincolante solo se lo chiedi: di serie le soste non dipendono dalla nave (si carica anche oltre)
@@ -236,13 +240,14 @@ export function initFlight({ $, esc, geo, home }) {
       const leg = s.leg && s.leg.m > 0 ? `QT ${fmtDist(s.leg.m)}${s.leg.jumps ? ` · ${s.leg.jumps} salto via ${esc(s.leg.via.filter((_, k) => k % 2 === 0).map((g) => g.name).join(', '))}` : ''}` : (S.start ? 'sei qui' : 'inizio');
       const fill = shipCap ? Math.min(100, Math.round((s.holdAfter / shipCap) * 100)) : 0;
       const over = shipCap && s.holdAfter > shipCap;
-      return `<div class="fl-step${first ? ' now' : ''}">
+      return `<div class="fl-step${first ? ' now' : ''}${first && liveStep === 'arrivato' ? ' arrived' : ''}">
         <div class="fl-num">${i + 1}</div>
         <div class="fl-body">
           <div class="fl-dest"><b>${esc(placeName(s.place))}</b> <span class="fl-where">${esc(where(s.place))}</span><span class="fl-leg">${leg}</span></div>
           ${tmm}
           <ul class="fl-ops">${unl}${loads}</ul>
           <div class="fl-hold${over ? ' over' : ''}"><div class="fl-bar"><i style="width:${fill}%"></i></div><span>a bordo dopo: ${n0(s.holdAfter)}${shipCap ? `/${n0(shipCap)}` : ''} SCU${over ? ' ⚠ oltre la stiva' : ''}</span></div>
+          ${first && liveStep === 'arrivato' ? '<p class="fl-arr">📡 Sei arrivato qui. Carica e scarica, poi premi FATTO (se riparti in quantum la segno fatta io).</p>' : ''}
           ${first ? '<button class="primary fl-done" id="fl-done">✓ FATTO, PROSSIMA TAPPA</button>' : ''}
         </div></div>`;
     }).join('');
@@ -263,6 +268,54 @@ export function initFlight({ $, esc, geo, home }) {
   }
   function render() { renderContracts(); renderPlan(); }
 
+
+  // ---------------------------------------------------------------- 📡 LIVE (ponte telemetria)
+  // Partenza presa da dove sei, tappa segnata "arrivato" quando ci sei, chiusa da sola quando riparti.
+  let liveStep = null; const memo = {}; let lastHereId = null; let autoNote = '';
+  let stripAt = 0;
+  function onLive(p) {
+    const strip = $('fl-live'); if (!strip) return;
+    const v = p?.vista;
+    if (!live?.on() || !v) { strip.hidden = !live?.on(); if (live?.on()) strip.innerHTML = `<span class="lv-badge wait">📡</span> ${esc(p?.messaggio ?? 'Ponte telemetria in attesa')}`; return; }
+    strip.hidden = false;
+    const qt = v.nave?.qt; const qs = qt?.stato ?? null;
+    const here = geoReady ? matchPlace(G(), v.io?.luogo) : null;
+    if (here?.exact && qs !== 'in_viaggio' && S.liveStart !== false && here.place.id !== lastHereId) {
+      lastHereId = here.place.id;
+      if (here.place.id !== S.start?.id && KINDS.has(here.place.kind)) { S.start = { id: here.place.id, name: here.place.name }; save(); renderTop(); render(); }
+    }
+    if (!here) lastHereId = null;
+    // nave: quella su cui sei seduto ai comandi, se e' nei file (stiva e drive di serie)
+    const nv = v.nave?.nome; const info = nv && v.io?.ruolo === 'pilota' && S.liveShip !== false ? shipInfo(nv) : null;
+    if (info && info.name !== S.ship?.name) {
+      S.ship = { ...S.ship, name: info.name, ...(info.scu ? { cap: info.scu } : {}) };
+      if (info.drive && !S.timing?.driveSetByUser) S.timing = { ...timing(), drive: info.drive, driveSetByUser: false };
+      save(); renderTop(); renderTiming(); render();
+    }
+    const step0 = plan?.steps?.[0];
+    const st = stepTracker(memo, { stepPlace: step0?.place ?? null, herePlace: here?.place?.id ?? null, qtState: qs });
+    if (st === 'partito' && S.liveAdvance !== false && step0) {
+      markStepDone(S, { ...step0, placeName: placeName(step0.place) }); save();
+      autoNote = `Tappa ${placeName(step0.place)} segnata FATTA da sola (sei ripartito). Se è sbagliato premi ↶ ANNULLA ULTIMO FATTO.`;
+      liveStep = null; renderTop(); render();
+    } else if ((st === 'arrivato') !== (liveStep === 'arrivato')) { liveStep = st; render(); }
+    if (Date.now() - stripAt < 1000 && !st) return; // la striscia si ridisegna al massimo una volta al secondo
+    stripAt = Date.now();
+    const where = (v.io?.luogo ?? []).map((x) => x.nome).join(' › ');
+    const vol = v.nave?.volo;
+    const au = autonomy({ fuel: vol?.quantum ?? null, rate: fuelRate(live.salti(), S.ship?.name), meters: plan?.meters });
+    strip.innerHTML = `<span class="lv-badge ${p.fresco ? 'ok' : 'wait'}">📡 LIVE</span>
+      <span>sei a <b>${esc(where || '—')}</b>${here && !here.exact ? ' <small class="dim">(vicino a ' + esc(here.place.name) + ')</small>' : ''}</span>
+      ${qs === 'in_viaggio' || qs === 'allineamento' ? `<span>⚡ ${qt.destinazione ? `→ <b>${esc(qt.destinazione.nome)}</b> ` : ''}${qt.eta_s != null ? `ETA <b>${fmtEta(qt.eta_s)}</b>` : ''}</span>` : ''}
+      ${au.known && plan?.meters ? `<span class="${au.ok ? 'ok' : au.tight ? 'warn' : 'err'}">⛽ ${au.ok ? 'carburante ok' : au.tight ? 'carburante al limite' : 'NON ci arrivi: rifornisci'} (${au.rangeGm.toFixed(0)}/${(plan.meters / 1e9).toFixed(0)} Gm)</span>` : ''}
+      <label><input type="checkbox" id="fl-lv-start"${S.liveStart !== false ? ' checked' : ''}> partenza automatica</label>
+      <label><input type="checkbox" id="fl-lv-adv"${S.liveAdvance !== false ? ' checked' : ''}> tappe automatiche</label>
+      ${autoNote ? `<span class="fl-lv-note">${esc(autoNote)}</span>` : ''}`;
+    $('fl-lv-start').onchange = (e) => { S.liveStart = e.target.checked; save(); };
+    $('fl-lv-adv').onchange = (e) => { S.liveAdvance = e.target.checked; save(); };
+  }
+  if (live) live.subscribe(onLive);
+
   // ---------------------------------------------------------------- IMPORTA DA FOTO
   const importer = initImport({
     $, esc, newId,
@@ -274,5 +327,8 @@ export function initFlight({ $, esc, geo, home }) {
   });
 
   renderTop(); renderTiming(); renderContracts(); waitGeo();
-  return { show: () => { if (!geoReady) waitGeo(); else render(); }, openImport: () => importer.open() };
+  return {
+    show: () => { if (!geoReady) waitGeo(); else render(); }, openImport: () => importer.open(),
+    planMeters: () => (plan && !plan.error ? plan.meters : null), shipName: () => S.ship?.name ?? null, timing,
+  };
 }

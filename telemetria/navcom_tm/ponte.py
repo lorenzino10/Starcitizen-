@@ -1,0 +1,457 @@
+"""PONTE TELEMETRIA: collega NAVCOM all'API Telemetry ufficiale di Star Citizen.
+
+  gioco (gRPC 127.0.0.1:2942, passphrase)  ->  ponte  ->  http://127.0.0.1:8765  ->  NAVCOM
+
+Solo lettura: il ponte non chiama mai TriggerGameAction e non tocca il gioco.
+Il registro (salti, luoghi, saldo) resta in telemetria/dati/ sul tuo PC.
+Progetto indipendente, non affiliato a Cloud Imperium Games / RSI.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import html
+import json
+import os
+import secrets
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+import grpc
+
+from . import SCHEMA, VERSIONE, _GEN  # noqa: F401
+from . import totp
+from .registro import Registro
+from .vista import Vista
+from sc.game.telemetry.v1 import api_pb2, api_pb2_grpc
+
+QUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # telemetria/
+WEB = os.path.join(os.path.dirname(QUI), "web")
+STATIC = os.path.join(QUI, "static")
+SESSIONE_GIORNI = 30
+SITO = "https://lorenzino10.github.io/Starcitizen-/"
+CACHE_SITO = os.path.join(QUI, "cache", "sito")
+DATI = os.path.join(QUI, "dati")
+CONFIG = os.path.join(DATI, "config.json")
+ORIGINI = {"https://lorenzino10.github.io"}
+TIPI = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
+        ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".wasm": "application/wasm", ".gz": "application/gzip",
+        ".traineddata": "application/octet-stream", ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2"}
+
+
+class Stato:
+    """Ultima vista + stato del collegamento, condiviso fra il filo gRPC e il server HTTP."""
+
+    def __init__(self):
+        self.cond = threading.Condition()
+        self.vista = None
+        self.collegamento = "avvio"   # avvio | in_attesa | collegato | passphrase | errore
+        self.messaggio = "Avvio del ponte…"
+        self.ultimo_ms = None
+        self.frame_s = 0.0
+
+    def aggiorna(self, vista=None, collegamento=None, messaggio=None):
+        with self.cond:
+            if vista is not None:
+                self.vista = vista
+                ora = time.time()
+                if self.ultimo_ms:
+                    self.frame_s = 0.9 * self.frame_s + 0.1 * (1 / max(1e-3, ora - self.ultimo_ms / 1000))
+                self.ultimo_ms = int(ora * 1000)
+            if collegamento is not None:
+                self.collegamento = collegamento
+            if messaggio is not None:
+                self.messaggio = messaggio
+            self.cond.notify_all()
+
+    def pacchetto(self):
+        vecchio = self.ultimo_ms is None or time.time() * 1000 - self.ultimo_ms > 3000
+        return {"ponte": VERSIONE, "schema": SCHEMA, "collegamento": self.collegamento, "messaggio": self.messaggio,
+                "fresco": not vecchio, "hz": round(self.frame_s, 1), "vista": self.vista}
+
+
+def lettore(stato: Stato, registro: Registro, indirizzo: str, passphrase: str, ferma: threading.Event):
+    """Legge lo stream del gioco per sempre, riconnettendosi da solo (2 s, poi fino a 15 s)."""
+    attesa = 2.0
+    while not ferma.is_set():
+        try:
+            with grpc.insecure_channel(indirizzo) as canale:
+                stub = api_pb2_grpc.GameTelemetryServiceStub(canale)
+                flusso = stub.TelemetryStream(api_pb2.TelemetryStreamRequest(), metadata=[("authorization", f"Bearer {passphrase}")])
+                conv = Vista()
+                stato.aggiorna(collegamento="collegato", messaggio="Collegato a Star Citizen")
+                for f in flusso:
+                    if ferma.is_set():
+                        flusso.cancel()
+                        break
+                    v = conv.converti(f)
+                    registro.registra(v, int(time.time() * 1000))
+                    stato.aggiorna(vista=v)
+                    attesa = 2.0
+        except grpc.RpcError as e:
+            c = e.code()
+            if c == grpc.StatusCode.UNAUTHENTICATED:
+                stato.aggiorna(collegamento="passphrase", messaggio="Passphrase sbagliata: ricopiala dal gioco (Opzioni > Comms, FOIP, VR & Head Tracking) e riavvia il ponte.")
+                attesa = 15.0
+            elif c == grpc.StatusCode.RESOURCE_EXHAUSTED:
+                stato.aggiorna(collegamento="passphrase", messaggio="Troppi tentativi con la passphrase sbagliata: aspetto.")
+                attesa = 5.0
+            elif c == grpc.StatusCode.UNAVAILABLE:
+                stato.aggiorna(collegamento="in_attesa", messaggio="Star Citizen non risponde: gioco chiuso, Game Telemetry spenta o passphrase non ancora creata.")
+            elif c == grpc.StatusCode.CANCELLED and ferma.is_set():
+                break
+            else:
+                stato.aggiorna(collegamento="errore", messaggio=f"Errore dal gioco: {c.name}")
+        except Exception as e:  # noqa: BLE001  - il ponte non deve morire
+            stato.aggiorna(collegamento="errore", messaggio=f"Errore del ponte: {e}")
+        ferma.wait(attesa)
+        attesa = min(15.0, attesa * 1.5)
+
+
+def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bool, sito: str | None = SITO):
+    class G(BaseHTTPRequestHandler):
+        server_version = "NAVCOM-ponte"
+
+        def log_message(self, *a):  # silenzioso
+            pass
+
+        def _locale(self):
+            return self.client_address[0] in ("127.0.0.1", "::1")
+
+        def _cors(self):
+            o = self.headers.get("Origin")
+            if o and (o in ORIGINI or o.startswith("http://127.0.0.1") or o.startswith("http://localhost")):
+                self.send_header("Access-Control-Allow-Origin", o)
+                self.send_header("Vary", "Origin")
+                self.send_header("Access-Control-Allow-Private-Network", "true")
+                self.send_header("Access-Control-Allow-Headers", "*")
+
+        def _permesso(self, q=None):
+            if self._locale():
+                return True
+            return bool(accesso) and accesso.valida(self.headers.get("Cookie"))
+
+        def _html(self, corpo, codice=200, extra=()):
+            b = PAGINA.format(corpo=corpo).encode()
+            self.send_response(codice)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            for k, v in extra:
+                self.send_header(k, v)
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def do_POST(self):
+            u = urlparse(self.path)
+            if u.path != "/accedi" or not accesso:
+                return self._json({"errore": "sconosciuto"}, 404)
+            n = int(self.headers.get("Content-Length") or 0)
+            dati = parse_qs(self.rfile.read(min(n, 1000)).decode(errors="ignore"))
+            esito, cookie = accesso.entra(self.client_address[0], (dati.get("codice") or [""])[0])
+            if esito == "ok":
+                self.send_response(303)
+                self.send_header("Set-Cookie", cookie)
+                self.send_header("Location", "/")
+                self.end_headers()
+                return
+            return self._html(MODULO.format(msg=html.escape(esito)), 403 if esito != "ok" else 200)
+
+        def do_OPTIONS(self):
+            self.send_response(204)
+            self._cors()
+            self.end_headers()
+
+        def _json(self, dati, codice=200):
+            b = (dati if isinstance(dati, str) else json.dumps(dati, ensure_ascii=False)).encode()
+            self.send_response(codice)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self._cors()
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def do_GET(self):
+            u = urlparse(self.path)
+            q = parse_qs(u.query)
+            if u.path == "/accedi":
+                return self._html(MODULO.format(msg="") if accesso else "<p>Il ponte è aperto solo a questo PC.</p>")
+            if u.path in ("/abbina", "/ponte/qrcode.js"):
+                if not self._locale() or not accesso:
+                    return self._html("<p>L'abbinamento si fa solo dal PC dove gira il ponte, avviato con LAN.</p>", 403)
+                if u.path == "/ponte/qrcode.js":
+                    return self._statico("qrcode-generator-1.4.4.js", radice=STATIC)
+                if (q.get("nuovo") or [""])[0] == "1":
+                    accesso.rinnova()
+                return self._html(ABBINA.format(uri=html.escape(accesso.uri()), segreto=html.escape(accesso.segreto_leggibile())))
+            if not self._permesso():
+                if u.path.startswith("/api/"):
+                    return self._json({"errore": "accesso: apri /accedi e inserisci il codice di Google Authenticator"}, 401)
+                self.send_response(303)
+                self.send_header("Location", "/accedi")
+                self.end_headers()
+                return
+            if u.path.startswith("/api/"):
+                n = max(1, min(2000, int((q.get("n") or ["200"])[0] or 200)))
+                if u.path == "/api/stato":
+                    return self._json(stato.pacchetto())
+                if u.path == "/api/salti":
+                    return self._json(registro.json("salti", n))
+                if u.path == "/api/visite":
+                    return self._json(registro.json("visite", n))
+                if u.path == "/api/saldo":
+                    return self._json(registro.json("saldi", n))
+                if u.path == "/api/flusso":
+                    return self._flusso(float((q.get("hz") or ["5"])[0] or 5))
+                return self._json({"errore": "sconosciuto"}, 404)
+            if not web:
+                return self._json({"ponte": VERSIONE}, 200)
+            return self._pagina(u.path)
+
+        def _pagina(self, percorso):
+            """NAVCOM dal sito pubblicato (con i dati del giorno), copiato in cache per quando sei offline;
+            se non c'e' nemmeno la cache, i file del repo locale."""
+            rel = percorso.lstrip("/") or "index.html"
+            if sito and ".." not in rel.split("/"):
+                b = scarica_sito(sito, rel)
+                if b is not None:
+                    self.send_response(200)
+                    self.send_header("Content-Type", TIPI.get(os.path.splitext(rel)[1].lower(), "application/octet-stream"))
+                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Content-Length", str(len(b)))
+                    self.end_headers()
+                    self.wfile.write(b)
+                    return
+            return self._statico(percorso)
+
+        def _flusso(self, hz):
+            hz = max(1.0, min(20.0, hz))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self._cors()
+            self.end_headers()
+            ultimo = None
+            try:
+                while True:
+                    with stato.cond:
+                        stato.cond.wait(timeout=1.0)
+                    p = stato.pacchetto()
+                    chiave = ((p["vista"] or {}).get("seq"), p["collegamento"], p["fresco"])
+                    if chiave != ultimo:
+                        ultimo = chiave
+                        self.wfile.write(b"data: " + json.dumps(p, ensure_ascii=False).encode() + b"\n\n")
+                        self.wfile.flush()
+                    else:
+                        self.wfile.write(b": .\n\n")
+                        self.wfile.flush()
+                    time.sleep(1 / hz)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                return
+
+        def _statico(self, percorso, radice=WEB):
+            rel = percorso.lstrip("/") or "index.html"
+            pieno = os.path.realpath(os.path.join(radice, rel))
+            if not pieno.startswith(os.path.realpath(radice) + os.sep) or not os.path.isfile(pieno):
+                self.send_response(404)
+                self.end_headers()
+                return
+            with open(pieno, "rb") as fh:
+                b = fh.read()
+            self.send_response(200)
+            self.send_header("Content-Type", TIPI.get(os.path.splitext(pieno)[1].lower(), "application/octet-stream"))
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+    return G
+
+
+class Accesso:
+    """Accesso dal telefono: codice Google Authenticator una volta, poi cookie per 30 giorni.
+    Segreto e impronte delle sessioni stanno in telemetria/dati/config.json (mai su GitHub)."""
+
+    def __init__(self, cfg, salva):
+        self.cfg, self._salva = cfg, salva
+        self._errori = {}
+        self._lock = threading.Lock()
+        if not cfg.get("totp"):
+            self.rinnova()
+
+    def rinnova(self):
+        with self._lock:
+            self.cfg["totp"] = totp.nuovo_segreto()
+            self.cfg["sessioni"] = {}
+            self._salva(self.cfg)
+
+    def uri(self):
+        return totp.uri(self.cfg["totp"])
+
+    def segreto_leggibile(self):
+        s = self.cfg["totp"]
+        return " ".join(s[i:i + 4] for i in range(0, len(s), 4))
+
+    def entra(self, ip, codice, ora=None):
+        ora = time.time() if ora is None else ora
+        with self._lock:
+            recenti = [t for t in self._errori.get(ip, []) if ora - t < 60]
+            if len(recenti) >= 5:
+                self._errori[ip] = recenti
+                return "Troppi codici sbagliati: aspetta un minuto.", None
+            if not totp.verifica(self.cfg["totp"], codice, ora):
+                self._errori[ip] = recenti + [ora]
+                return "Codice sbagliato o scaduto: riprova con quello nuovo.", None
+            tok = secrets.token_urlsafe(32)
+            ses = {k: v for k, v in self.cfg.get("sessioni", {}).items() if v > ora}
+            ses[hashlib.sha256(tok.encode()).hexdigest()] = ora + SESSIONE_GIORNI * 86400
+            self.cfg["sessioni"] = ses
+            self._salva(self.cfg)
+        return "ok", f"navcom_ponte={tok}; Max-Age={SESSIONE_GIORNI * 86400}; Path=/; HttpOnly; SameSite=Strict"
+
+    def valida(self, intestazione, ora=None):
+        if not intestazione:
+            return False
+        ora = time.time() if ora is None else ora
+        for pezzo in intestazione.split(";"):
+            k, _, v = pezzo.strip().partition("=")
+            if k == "navcom_ponte" and v:
+                scade = self.cfg.get("sessioni", {}).get(hashlib.sha256(v.encode()).hexdigest())
+                return bool(scade and scade > ora)
+        return False
+
+
+PAGINA = """<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ponte NAVCOM</title><style>body{{margin:0;background:#070C16;color:#D4DFEE;font:16px system-ui,sans-serif;display:flex;justify-content:center}}
+main{{max-width:440px;padding:32px 20px}}h1{{font-size:22px;color:#fff}}input{{font:28px monospace;letter-spacing:.3em;width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #2A3A56;background:#121D31;color:#fff;text-align:center}}
+button,a.b{{display:block;width:100%;margin-top:14px;padding:14px;border-radius:10px;border:0;background:#5CC8FF;color:#070C16;font-weight:700;font-size:16px;text-align:center;text-decoration:none}}
+.err{{color:#FFB4A0}}.n{{color:#8FA3BF;font-size:14px}}code{{font-size:15px;color:#9FDCFF;word-break:break-all}}#qr svg{{background:#fff;padding:10px;border-radius:8px}}</style></head>
+<body><main>{corpo}</main></body></html>"""
+
+MODULO = """<h1>Ponte NAVCOM</h1><p>Apri Google Authenticator e scrivi il codice di <b>NAVCOM</b>.</p>
+<form method="post" action="/accedi"><input name="codice" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{{6,7}}" maxlength="7" required autofocus>
+<button type="submit">Entra</button></form><p class="err">{msg}</p><p class="n">Il telefono resta abbinato per 30 giorni.</p>"""
+
+ABBINA = """<h1>Abbina il telefono</h1><p>1. In Google Authenticator tocca <b>+</b> e <b>Scansiona un codice QR</b>.</p>
+<div id="qr"></div><p class="n">Se non puoi scansionare, scegli "Inserisci una chiave" e scrivi:<br><code>{segreto}</code></p>
+<p>2. Sull'Honor apri l'indirizzo del ponte e inserisci il codice a 6 cifre.</p>
+<a class="b" href="/abbina?nuovo=1">Nuovo segreto (scollega tutti i telefoni)</a>
+<script src="/ponte/qrcode.js"></script><script>var q=qrcode(0,'M');q.addData("{uri}".replace(/&amp;/g,'&'));q.make();document.getElementById('qr').innerHTML=q.createSvgTag(6,0);</script>"""
+
+
+def scarica_sito(base, rel, timeout=6):
+    """Prende un file dal sito NAVCOM e lo tiene in cache; offline usa la copia in cache."""
+    import urllib.error
+    import urllib.request
+    dest = os.path.realpath(os.path.join(CACHE_SITO, rel))
+    if not dest.startswith(os.path.realpath(CACHE_SITO) + os.sep):
+        return None
+    try:
+        with urllib.request.urlopen(urllib.request.Request(base + rel, headers={"User-Agent": "NAVCOM-ponte"}), timeout=timeout) as r:
+            b = r.read()
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest + ".tmp", "wb") as fh:
+            fh.write(b)
+        os.replace(dest + ".tmp", dest)
+        return b
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+    except (OSError, ValueError):
+        pass
+    try:
+        with open(dest, "rb") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+def carica_config():
+    os.makedirs(DATI, exist_ok=True)
+    try:
+        with open(CONFIG, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def salva_config(c):
+    os.makedirs(DATI, exist_ok=True)
+    with open(CONFIG, "w", encoding="utf-8") as fh:
+        json.dump(c, fh, ensure_ascii=False, indent=2)
+
+
+def ip_lan():
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))  # nessun pacchetto parte: serve solo a scegliere l'interfaccia
+        return s.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        s.close()
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Ponte telemetria NAVCOM (solo lettura)")
+    ap.add_argument("--porta", type=int, default=8765, help="porta della pagina NAVCOM (8765)")
+    ap.add_argument("--gioco", default="127.0.0.1:2942", help="indirizzo della telemetria del gioco")
+    ap.add_argument("--passphrase", help="passphrase del gioco (altrimenti quella salvata o chiesta)")
+    ap.add_argument("--lan", action="store_true", help="apre il ponte alla rete di casa (telefono), con chiave")
+    ap.add_argument("--prova", action="store_true", help="usa il simulatore al posto del gioco")
+    ap.add_argument("--db", default=None, help="file SQLite del registro")
+    ap.add_argument("--sito", default=SITO, help="da dove prendere la pagina NAVCOM ('' = solo file locali)")
+    a = ap.parse_args(argv)
+
+    cfg = carica_config()
+    sim = None
+    if a.prova:
+        from .simulatore import avvia
+        sim, p = avvia(porta=0, passphrase="prova")
+        indirizzo, pp = f"127.0.0.1:{p}", "prova"
+        db = a.db or os.path.join(DATI, "registro_prova.sqlite3")
+        print(" MODALITÀ PROVA: dati finti dal simulatore, il registro va in registro_prova.sqlite3")
+    else:
+        indirizzo = a.gioco
+        pp = a.passphrase or cfg.get("passphrase")
+        if not pp:
+            print("\n Serve la passphrase della telemetria.")
+            print(" In Star Citizen: Opzioni > Comms, FOIP, VR & Head Tracking > Game Telemetry = Sì,")
+            print(" poi clicca 'Game Telemetry Passphrase' per copiarla e incollala qui sotto.\n")
+            pp = input(" Passphrase: ").strip()
+        if pp and pp != cfg.get("passphrase"):
+            cfg["passphrase"] = pp
+            salva_config(cfg)
+        db = a.db or os.path.join(DATI, "registro.sqlite3")
+    accesso = Accesso(cfg, salva_config) if a.lan else None
+
+    stato, registro, ferma = Stato(), Registro(db), threading.Event()
+    threading.Thread(target=lettore, args=(stato, registro, indirizzo, pp, ferma), daemon=True).start()
+    host = "0.0.0.0" if a.lan else "127.0.0.1"
+    srv = ThreadingHTTPServer((host, a.porta), gestore(stato, registro, accesso, web=True, sito=a.sito or None))
+    srv.daemon_threads = True
+    print(f"\n PONTE TELEMETRIA NAVCOM {VERSIONE} — solo lettura, nessun comando al gioco")
+    print(f" Gioco: {indirizzo}")
+    print(f" NAVCOM su questo PC:  http://127.0.0.1:{a.porta}/")
+    if a.lan:
+        print(f" NAVCOM sul telefono:  http://{ip_lan() or 'IP-DEL-PC'}:{a.porta}/   (solo Wi-Fi di casa, codice Google Authenticator)")
+        print(f" Abbina il telefono:   apri http://127.0.0.1:{a.porta}/abbina su QUESTO PC e scansiona il QR")
+    print(" Per chiudere: chiudi questa finestra o premi Ctrl+C.\n")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        ferma.set()
+        srv.shutdown()
+        if sim:
+            sim.stop(0)
+
+
+if __name__ == "__main__":
+    main()

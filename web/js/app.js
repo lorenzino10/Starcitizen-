@@ -20,14 +20,16 @@ import { initDestinations } from './ui-dest.js';
 import { initHome } from './ui-home.js';
 import { initControl } from './ui-control.js';
 import { initFlight } from './ui-flight.js';
+import { initLive } from './ui-live.js';
+import { createLive } from './live/client.js';
 import { initJobs } from './ui-jobs.js';
 import { initMining } from './ui-mining.js';
 import { initShop } from './ui-shop.js';
 import { HomeState } from './home/state.js';
 import { RESET_GROUPS, NEVER_TOUCHED, applyReset, undoReset, lastUndo } from './home/reset.js';
 
-const VERSION = '4.3.0-web';
-const CACHE_NAME = 'navcom-v4.3.0'; // deve coincidere con CACHE in sw.js
+const VERSION = '4.4.0-web';
+const CACHE_NAME = 'navcom-v4.4.0'; // deve coincidere con CACHE in sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = { [STATUS.VERIFIED]: '🟢', [STATUS.DATA]: '🔵', [STATUS.THEORETICAL]: '🟠' };
@@ -54,6 +56,8 @@ let homeState = null;
 let control = null;
 let logisticsApi = null;
 let flight = null;
+let live = null;
+let liveUi = null;
 let jobs = null;
 let mining = null;
 let shop = null;
@@ -665,6 +669,7 @@ function showTab(name) {
   if (name === 'jobs') jobs?.show();
   if (name === 'mining') mining?.show();
   if (name === 'shop') shop?.show();
+  if (name === 'live') liveUi?.show();
   // uno strumento avanzato aperto da un collegamento: mostra il menu completo
   if (document.querySelector(`.tg-more [data-tab="${name}"]`)) setMore(true, false);
 }
@@ -776,8 +781,12 @@ async function main() {
     });
   } catch (e) { console.error(e); $('mc-prov').innerHTML = `<p class="err">MISSION CONTROL non avviato: ${esc(e.message)}</p>`; }
   try {
-    flight = initFlight({ $, esc, geo: () => atlas?.geo?.() ?? null, home: () => homeState });
+    live = createLive();
+    flight = initFlight({ $, esc, geo: () => atlas?.geo?.() ?? null, home: () => homeState, live });
   } catch (e) { console.error(e); $('fl-steps').innerHTML = `<p class="err">PIANO DI VOLO non avviato: ${esc(e.message)}</p>`; }
+  try {
+    liveUi = initLive({ $, esc, live, geo: () => atlas?.geo?.() ?? null, flight });
+  } catch (e) { console.error(e); $('lv-body').innerHTML = `<p class="err">LIVE non avviato: ${esc(e.message)}</p>`; }
   try {
     jobs = initJobs({ $, esc, missionDb: () => home?.missionDb?.() ?? Promise.resolve(null), geo: () => atlas?.geo?.() ?? null, openMining: () => showTab('mining') });
   } catch (e) { console.error(e); $('jb-body').innerHTML = `<p class="err">MISSIONI non avviate: ${esc(e.message)}</p>`; }

@@ -870,3 +870,35 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 .fl-thumbs { display: flex; gap: 4px; flex-wrap: wrap; max-width: 180px; flex: 0 0 auto !important; }
 .fl-thumbs img { width: 56px; height: 42px; }
 .fl-more { display: block; text-align: center; border: 1px dashed var(--cyan); border-radius: 6px; padding: 10px; margin-top: 8px; cursor: pointer; color: var(--cyan); }
+
+/* ---------------------------------------------------------------- 📡 LIVE (ponte telemetria) 4.4.0 */
+.lv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 14px; }
+.lv-sp { flex: 1; }
+.lv-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .78rem; letter-spacing: .08em; border: 1px solid var(--line); }
+.lv-badge.ok { color: #06130b; background: var(--green); border-color: var(--green); }
+.lv-badge.wait { color: var(--amber); border-color: var(--amber); }
+.lv-badge.bad { color: #fff; background: var(--red); border-color: var(--red); }
+.lv-badge.off { color: var(--dim); }
+.lv-msg { color: var(--text); }
+.lv-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.lv-card h3, .lv-diary h3, .lv-help h3 { margin: 0 0 10px; font-size: 13px; letter-spacing: .1em; color: var(--accent, #3fd0ff); }
+.lv-card p { margin: 6px 0; line-height: 1.45; }
+.lv-hot { border-color: var(--amber); }
+.lv-tag { float: right; color: var(--amber); font-size: .75rem; }
+.lv-chain { font-size: 1.05rem; color: #fff; margin-bottom: 6px; }
+.lv-big { font-size: 1.15rem; color: #fff; margin: 4px 0 10px; }
+.lv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0; }
+.lv-grid small { display: block; color: var(--dim); font-size: .72rem; letter-spacing: .08em; }
+.lv-num { font-size: 1.35rem; color: #fff; }
+.lv-bars { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; font-size: .78rem; color: var(--dim); }
+.lv-bars i { display: block; height: 8px; background: #12283b; border-radius: 4px; overflow: hidden; } .lv-bars b { display: block; height: 8px; background: var(--accent, #3fd0ff); }
+.lv-scroll { overflow-x: auto; }
+.lv-t { width: 100%; min-width: 760px; } .lv-t .r { text-align: right; } .lv-t th[scope="row"] { text-align: left; font-weight: 500; color: var(--text); position: static; background: none; }
+.lv-help ol { margin: 0; padding-left: 20px; line-height: 1.6; } .lv-help code { color: var(--accent, #3fd0ff); }
+.fl-live { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-bottom: 14px; border-color: var(--accent, #3fd0ff); }
+.fl-live label { display: inline-flex; gap: 6px; align-items: center; color: var(--dim); font-size: .82rem; }
+.fl-live span.ok:not(.lv-badge), .fl-live .warn, .fl-live .err { border: 0; background: none; padding: 0; }
+.fl-lv-note { flex-basis: 100%; color: var(--amber); font-size: .85rem; }
+.fl-step.arrived { outline: 2px solid var(--green); }
+.fl-arr { color: var(--green); margin: 6px 0; }
+@media (max-width: 700px) { .lv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

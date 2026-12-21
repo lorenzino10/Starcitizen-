@@ -1,0 +1,150 @@
+"""SIMULATORE: finge di essere Star Citizen sulla porta della telemetria, con un giro di consegne
+finto (Port Tressler -> ARC-L1 -> Area18 -> ...). Serve a provare NAVCOM senza il gioco
+(avvia_telemetria.bat prova) e ai test. Controlla la passphrase come il gioco."""
+from __future__ import annotations
+
+import time
+from concurrent import futures
+
+import grpc
+
+from . import _GEN  # noqa: F401
+from sc.game.telemetry.v1 import api_pb2, api_pb2_grpc
+from sc.game.telemetry.v1 import types_pb2 as T
+
+# (nome mostrato, id record, catena sopra)  - nomi come li mostra il gioco
+GIRO = [
+    ("Port Tressler", "Stanton2_L1_Station", ["Stanton", "microTech"]),
+    ("ARC-L1 Wide Forest Station", "Stanton3_L1_Station", ["Stanton", "ArcCorp"]),
+    ("Area18", "Stanton3_Area18", ["Stanton", "ArcCorp"]),
+    ("Everus Harbor", "Stanton1_Station", ["Stanton", "Hurston"]),
+    ("Lorville", "Stanton1_Lorville", ["Stanton", "Hurston"]),
+]
+DIST_M = [26.4e9, 0.9e9, 41.8e9, 0.4e9, 28.0e9]
+
+
+def _nome(n, i):
+    return T.LocationName(id=i, display_name=n)
+
+
+class Copione:
+    """Stato del giro in funzione del tempo: fermo 8 s, allinea 3 s, viaggio `viaggio_s` s, raffredda 2 s."""
+
+    def __init__(self, viaggio_s=20.0, fermo_s=8.0):
+        self.viaggio_s, self.fermo_s = viaggio_s, fermo_s
+        self.t0 = time.monotonic()
+        self.seq = 0
+
+    def frame(self, ora=None):
+        ora = time.monotonic() if ora is None else ora
+        ciclo = self.fermo_s + 3 + self.viaggio_s + 2
+        dt = ora - self.t0
+        k, r = int(dt // ciclo), dt % ciclo
+        i, j = k % len(GIRO), (k + 1) % len(GIRO)
+        self.seq += 1
+        f = api_pb2.TelemetryStreamResponse()
+        f.header.sequence = self.seq
+        f.header.game_time_unix_ms = int(time.time() * 1000)
+        f.game.state = T.GAME_STATE_IN_GAME
+        f.game.game_mode = "SC_Default"
+        a = f.actor
+        a.vitals.health.current, a.vitals.health.max = 92, 100
+        a.vitals.oxygen.current, a.vitals.oxygen.max = 98, 100
+        a.vitals.hunger.current, a.vitals.hunger.max = 40, 100
+        a.vitals.thirst.current, a.vitals.thirst.max = 30, 100
+        a.vitals.body_temperature.current, a.vitals.body_temperature.max = 37.0, 42
+        a.vitals.heart_rate = 80
+        s = a.state
+        s.player_name = "Pilota_prova"
+        s.locomotion = T.ACTOR_LOCOMOTION_STATE_SEATED
+        s.crew_role = T.ACTOR_CREW_ROLE_PILOT
+        s.seat_name = "Pilota"
+        s.uec_balance = 4_218_630 + 150_000 * k
+        viaggio = self.fermo_s + 3 <= r < self.fermo_s + 3 + self.viaggio_s
+        if not viaggio:
+            dove = GIRO[i] if r < self.fermo_s + 3 else GIRO[j]
+            for n in dove[2]:
+                s.location.hierarchy.append(_nome(n, n))
+            s.location.hierarchy.append(_nome(dove[0], dove[1]))
+            s.location.jurisdiction.CopyFrom(_nome("UEE", "UEE"))
+            s.location.armistice_zone = True
+        else:
+            s.location.hierarchy.append(_nome("Stanton", "Stanton"))
+        s.tracked_contract.revision = 1 + k
+        if self.seq % 40 == 1:
+            d = s.tracked_contract.details
+            d.contract_id, d.title, d.giver_name = "prova", f"Consegna a {GIRO[j][0]}", "Covalex"
+            d.current_objective.text = f"Consegna il carico a {GIRO[j][0]}"
+            d.objectives_completed, d.objectives_total = 1, 3
+        v = f.vehicle.state
+        v.name, v.class_name, v.manufacturer = "Anvil Liberator", "ANVL_Liberator", "Anvil Aerospace"
+        v.type = T.VEHICLE_TYPE_SPACESHIP
+        v.lights_enabled = True
+        v.health = 0.86
+        v.shields.level = 0.9
+        v.shields.faces.extend([0.92, 0.61, 0.88, 0.97])
+        v.master_mode.mode = T.VEHICLE_MASTER_MODE_NAVIGATION
+        ins = v.flight.instruments
+        fuel = max(0.05, 0.95 - 0.004e-9 * sum(DIST_M[: k % len(GIRO)]))
+        ins.hydrogen_fuel = 0.74
+        ins.speed = 210 if not viaggio else 0.2 * 299_792_458
+        ins.heading = 147
+        qt = v.quantum_travel
+        if r < self.fermo_s:
+            qt.state = T.QUANTUM_TRAVEL_STATE_IDLE
+            v.flight.state.is_landed = False
+        elif r < self.fermo_s + 3:
+            qt.state = T.QUANTUM_TRAVEL_STATE_ALIGNING
+            qt.spool_ratio = qt.calibration_ratio = (r - self.fermo_s) / 3
+            qt.destination.CopyFrom(_nome(GIRO[j][0], GIRO[j][1]))
+        elif viaggio:
+            p = (r - self.fermo_s - 3) / self.viaggio_s
+            qt.state = T.QUANTUM_TRAVEL_STATE_TRAVELING
+            qt.spool_ratio = qt.calibration_ratio = 1
+            qt.destination.CopyFrom(_nome(GIRO[j][0], GIRO[j][1]))
+            qt.eta_seconds = self.viaggio_s * (1 - p)
+            qt.remaining_distance_m = DIST_M[i] * (1 - p)
+            fuel -= 0.004e-9 * DIST_M[i] * p
+        else:
+            qt.state = T.QUANTUM_TRAVEL_STATE_COOLDOWN
+            fuel -= 0.004e-9 * DIST_M[i]
+        ins.quantum_fuel = max(0.0, fuel)
+        dbg = f.game.debug
+        dbg.fps, dbg.frame_time_ms, dbg.main_thread_ms, dbg.render_thread_ms, dbg.gpu_ms = 62, 16.1, 9.8, 7.2, 12.4
+        dbg.network.ping_ms = 41
+        dbg.server.fps = 29
+        dbg.shard_name = "EUW 042 (simulato)"
+        return f
+
+
+class Servizio(api_pb2_grpc.GameTelemetryServiceServicer):
+    def __init__(self, passphrase, hz=20, copione=None):
+        self.passphrase, self.hz = passphrase, hz
+        self.copione = copione or Copione()
+
+    def _ok(self, context):
+        meta = dict(context.invocation_metadata())
+        if meta.get("authorization") != f"Bearer {self.passphrase}":
+            context.abort(grpc.StatusCode.UNAUTHENTICATED, "passphrase mancante o sbagliata")
+
+    def TelemetryStream(self, request, context):
+        self._ok(context)
+        while context.is_active():
+            yield self.copione.frame()
+            time.sleep(1 / self.hz)
+
+    def ListTriggerableActions(self, request, context):
+        self._ok(context)
+        return api_pb2.ListTriggerableActionsResponse()
+
+    def TriggerGameAction(self, request, context):
+        self._ok(context)
+        return api_pb2.TriggerGameActionResponse(status=api_pb2.TRIGGER_GAME_ACTION_STATUS_FILTERED, message="il ponte NAVCOM non manda comandi")
+
+
+def avvia(porta=2942, passphrase="prova", hz=20, copione=None):
+    server = grpc.server(futures.ThreadPoolExecutor(max_workers=8))
+    api_pb2_grpc.add_GameTelemetryServiceServicer_to_server(Servizio(passphrase, hz, copione), server)
+    porta = server.add_insecure_port(f"127.0.0.1:{porta}")
+    server.start()
+    return server, porta

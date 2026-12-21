@@ -1,5 +1,27 @@
 # Registro delle modifiche
 
+## 4.4.0-web (2026-12-21): 📡 LIVE, telemetria ufficiale di Star Citizen 5.0 (fase 1)
+- **PONTE TELEMETRIA** (`avvia_telemetria.bat`, cartella `telemetria/`): programma Python sul tuo PC che legge
+  l'**API Telemetry ufficiale** di Star Citizen 5.0 (gRPC su 127.0.0.1:2942, con la passphrase del gioco) e la
+  passa a NAVCOM. **Solo lettura**: non chiama mai i comandi del gioco, niente memoria, niente file del client.
+  Si riconnette da solo, spiega cosa manca (gioco chiuso, telemetria spenta, passphrase sbagliata).
+- **Registro sul PC** (SQLite in `telemetria/dati/`, mai su GitHub): ogni salto quantum (da, verso, distanza,
+  durata, carburante quantum usato, nave, completo o interrotto), ogni luogo visitato, ogni cambio di saldo.
+- **📡 LIVE** (menu principale): dove sei (catena di nomi del gioco abbinata ai luoghi NAVCOM), quantum in corso
+  con ETA e distanza vere, autonomia col consumo misurato sui tuoi salti, contratto tracciato con scadenza,
+  nave (scafo, scudi per faccia), **DIARIO VOLI**.
+- **PIANO DI VOLO con il ponte acceso**: partenza presa da dove sei, nave presa da quella che piloti (stiva e
+  drive di serie), tappa evidenziata quando ci arrivi e **segnata fatta da sola quando riparti in quantum**
+  (ANNULLA sempre disponibile), avviso carburante sul giro, **tempi quantum tarati** sui tuoi salti veri
+  (mediana su almeno 3 salti completi oltre 1 Gm). Tutto disattivabile dalle spunte.
+- **Telefono**: `avvia_telemetria.bat telefono` apre il ponte alla rete di casa. Il ponte serve tutto NAVCOM e
+  chiede un **codice Google Authenticator** (abbinamento col QR solo dal PC, `/abbina`; telefono ricordato 30
+  giorni; 5 tentativi al minuto). Dal PC stesso non serve codice.
+- **Prova senza gioco**: `avvia_telemetria.bat prova` usa un simulatore con un giro Port Tressler → ARC-L1 →
+  Area18 → Everus Harbor → Lorville.
+- Limiti del gioco: niente coordinate XYZ, solo il contratto tracciato, niente cargo in SCU, una sola
+  percentuale di scafo. Schema `sc.game.telemetry.v1` dell'SDK 5.0.0: a ogni patch può cambiare.
+
 ## 4.3.0-web (2026-12-21): IMPORTA DA FOTO, PORTAFOGLIO, NEGOZIO
 - **📷 DA FOTO** nel PIANO DI VOLO: trascini, scegli o incolli le foto dei contratti, anche fatte col telefono
   al monitor. NAVCOM legge merce, SCU, consegna, ritiri e paga, li abbina ai luoghi dei file di gioco e ti mostra

@@ -1,0 +1,70 @@
+# 📡 TELEMETRIA LIVE (4.4.0)
+
+NAVCOM legge l'**API Telemetry ufficiale** di Star Citizen (Alpha 5.0, SDK `sc.game.telemetry.v1`)
+attraverso un piccolo **ponte** che gira sul tuo PC. Solo lettura: il ponte non chiama mai
+`TriggerGameAction`, non legge la memoria del gioco e non tocca i suoi file.
+
+```
+Star Citizen (gRPC 127.0.0.1:2942 + passphrase) → ponte (Python) → http://127.0.0.1:8765 → NAVCOM
+```
+
+## Accendere
+
+1. In gioco: **Opzioni › Comms, FOIP, VR & Head Tracking** → Local Services Access = **Local Only**,
+   Game Telemetry = **Sì**. Lascia spente *Game Telemetry Actions*.
+2. Avvia `avvia_telemetria.bat`. La prima volta incolla la passphrase (pulsante *Game Telemetry
+   Passphrase* in gioco). Resta in `telemetria/dati/config.json`, che non va mai su GitHub.
+3. In NAVCOM apri **📡 LIVE** e premi **COLLEGA AL PONTE**. Dal sito su GitHub il browser può
+   chiedere il permesso per i dispositivi della rete locale: rispondi sì. In alternativa apri
+   direttamente `http://127.0.0.1:8765/`, dove il ponte serve NAVCOM.
+
+Opzioni: `avvia_telemetria.bat telefono` (rete di casa, vedi sotto), `avvia_telemetria.bat prova`
+(simulatore, nessun gioco necessario).
+
+## Telefono e Google Authenticator
+
+Con `telefono` il ponte ascolta su tutta la rete di casa e **ogni pagina** chiede un codice TOTP:
+1. sul PC apri `http://127.0.0.1:8765/abbina` (si apre solo dal PC) e scansiona il QR con Google
+   Authenticator;
+2. sul telefono apri l'indirizzo stampato dal ponte (`http://192.168.x.x:8765/`) e scrivi il codice.
+
+Il telefono resta abbinato 30 giorni (cookie `HttpOnly`, sul PC si salva solo l'impronta). Massimo
+5 codici sbagliati al minuto. "Nuovo segreto" sulla pagina di abbinamento scollega tutti i telefoni.
+Il collegamento non è cifrato (HTTP): usalo solo sul Wi-Fi di casa.
+
+## Cosa fa NAVCOM con i dati
+
+- **LIVE**: dove sei, quantum (ETA, distanza), autonomia, contratto tracciato, nave, DIARIO VOLI.
+- **PIANO DI VOLO**: partenza da dove sei, nave da quella che piloti, tappa *arrivato* quando ci sei e
+  *fatta* quando riparti in quantum (ANNULLA disponibile), avviso carburante, tempi quantum tarati
+  (`flight/timing.js`, parametro `qtFactor`: mediana di durata vera / modello su ≥ 3 salti completi
+  oltre 1 Gm della stessa nave, limitata a 0,5–2).
+
+## Registro (`telemetria/dati/registro.sqlite3`)
+
+| Tabella | Contenuto |
+|---|---|
+| `salti` | inizio/fine, durata, nave, partenza, destinazione e arrivo vero, distanza, carburante quantum prima e dopo, completo o interrotto |
+| `visite` | ogni cambio del luogo più interno con nome (lo spazio aperto non conta) |
+| `saldo` | ogni cambio del saldo aUEC (per la fase 2: portafoglio automatico) |
+
+API del ponte: `/api/stato`, `/api/flusso` (Server-Sent Events, 1–20 Hz), `/api/salti`, `/api/visite`,
+`/api/saldo`.
+
+## Limiti (dal gioco, non da NAVCOM)
+
+- Niente coordinate: solo la catena di nomi, tagliata al primo luogo nascosto dalla starmap.
+- Solo il contratto **tracciato**, inviato una volta per revisione.
+- Niente cargo in SCU; scafo = una sola percentuale; scudi = 1, 2 o 4 facce (fronte, retro, sinistra, destra).
+- Destinazione quantum solo verso luoghi visibili con nome.
+- CIG non garantisce compatibilità: i `.proto` cambiano con le patch. La conversione è tutta in
+  `telemetria/navcom_tm/vista.py`.
+
+## Licenza e terze parti
+
+I file `.proto` in `telemetria/proto/` sono copiati dallo
+[Star Citizen SDK](https://github.com/cig-oss/starcitizen-sdk) (SDK 5.0.0) e restano coperti dalla
+*Star Citizen Developer Terms and Licence* (`telemetria/proto/LICENSE-CIG.txt`). Il codice generato in
+`telemetria/gen/` deriva da quei file. NAVCOM è un progetto **indipendente, gratuito e non ufficiale**:
+non è approvato né supportato da Roberts Space Industries o Cloud Imperium Games. Nel repository non c'è
+grafica né modelli del gioco. `telemetria/static/qrcode-generator-1.4.4.js`: Kazuhiko Arase, licenza MIT.

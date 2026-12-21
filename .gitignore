@@ -5,3 +5,5 @@ __pycache__/
 dati/
 *.sqlite3
 web/node_modules/
+telemetria/dati/
+telemetria/cache/

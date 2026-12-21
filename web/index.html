@@ -25,6 +25,7 @@
 <nav class="tabs" role="tablist">
   <span class="tabgroup tg-main">
     <button role="tab" data-tab="flight" class="active">🧭 PIANO DI VOLO</button>
+    <button role="tab" data-tab="live">📡 LIVE</button>
     <button role="tab" data-tab="jobs">📋 MISSIONI</button>
     <button role="tab" data-tab="mining">⛏ MINING</button>
     <button role="tab" data-tab="shop">💰 NEGOZIO</button>
@@ -67,6 +68,7 @@
       <p class="hint">Il drive viene dai file di gioco (C2/M2/A2: Kama di serie). Sosta, discesa, salto e allineamento sono stime tue: cambiale con i tempi che fai davvero. Le città e le basi a terra girano col pianeta: la loro posizione è quella all'orario di arrivo.</p>
     </details>
   </div>
+  <div id="fl-live" class="panel fl-live" hidden></div>
   <datalist id="fl-places"></datalist>
   <div class="fl-cols">
     <div class="panel fl-left">
@@ -92,9 +94,13 @@
       <div class="fl-righth"><h2>PIANO DI VOLO</h2><small id="fl-calc" class="dim"></small><button class="small" id="fl-now" title="Ricalcola con l'ora di adesso">↻ ricalcola adesso</button><button class="small" id="fl-undo" hidden title="Torna indietro di un FATTO">↶ ANNULLA ULTIMO FATTO</button></div>
       <div id="fl-sum"></div>
       <div id="fl-steps"></div>
-      <p class="hint fl-foot">Ordine delle tappe scelto sul tempo totale (quantum, salti, discese, soste). Distanze in linea retta fra le posizioni dei file di gioco. Ostacoli (pianeti sulla rotta) non controllati: se il quantum non aggancia, usa un punto intermedio. Nessuna lettura del gioco: i dati li scrivi tu.</p>
+      <p class="hint fl-foot">Ordine delle tappe scelto sul tempo totale (quantum, salti, discese, soste). Distanze in linea retta fra le posizioni dei file di gioco. Ostacoli (pianeti sulla rotta) non controllati: se il quantum non aggancia, usa un punto intermedio. Con il ponte 📡 LIVE acceso, la partenza e le tappe si aggiornano da sole e i tempi quantum si tarano sui tuoi salti veri.</p>
     </div>
   </div>
+</section>
+
+<section id="tab-live" class="tab lv">
+  <div id="lv-body"></div>
 </section>
 
 <section id="tab-jobs" class="tab jb">
