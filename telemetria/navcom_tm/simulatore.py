@@ -150,7 +150,13 @@ class Servizio(api_pb2_grpc.GameTelemetryServiceServicer):
     AZIONI = [("v_lights", "vehicle"), ("v_toggle_all_doors", "vehicle"), ("v_toggle_all_doorlocks", "vehicle"),
               ("v_toggle_landing_system", "vehicle"), ("v_vtol_toggle", "vehicle"), ("v_power_toggle_shields", "power"),
               ("v_power_toggle_thrusters", "power"), ("v_power_toggle_weapons", "power"), ("v_ifcs_speed_limiter_toggle", "flight"),
-              ("v_ifcs_proximity_assist_toggle", "flight"), ("v_ifcs_toggle_gforce_safety", "flight"), ("v_invoke_ping", "radar")]
+              ("v_ifcs_proximity_assist_toggle", "flight"), ("v_ifcs_toggle_gforce_safety", "flight"), ("v_invoke_ping", "radar"),
+              ("v_flightready", "spaceship_general"), ("v_power_set_on", "power"), ("v_power_set_off", "power"),
+              ("v_power_set_shields_on", "power"), ("v_power_set_shields_off", "power"), ("v_power_set_thrusters_on", "power"),
+              ("v_power_set_thrusters_off", "power"), ("v_power_set_weapons_on", "power"), ("v_power_set_weapons_off", "power"),
+              ("v_target_hail", "spaceship_target_hailing"), ("v_atc_request", "spaceship_movement"),
+              ("v_atc_loading_area_request", "spaceship_movement"), ("v_toggle_docking_request", "spaceship_docking"),
+              ("v_toggle_qdrive_engagement", "spaceship_quantum")]
 
     def ListTriggerableActions(self, request, context):
         self._ok(context)

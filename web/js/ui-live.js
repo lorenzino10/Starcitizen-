@@ -289,9 +289,18 @@ export function initLive({ $, esc, live, geo, flight }) {
   const SPIE = { pwr: 'PWR', wpn: 'WPN', thr: 'THR', shld: 'SHLD', cool: 'COOL', qdrv: 'QDRV', radr: 'RADR', prox: 'PROX', hit: 'HIT', misl: 'MISL' };
   const TASTI = [['v_lights', '💡 Luci'], ['v_toggle_all_doors', '🚪 Porte'], ['v_toggle_all_doorlocks', '🔒 Blocco porte'], ['v_toggle_landing_system', '🛬 Carrello'],
     ['v_vtol_toggle', 'VTOL'], ['v_ifcs_speed_limiter_toggle', 'Limitatore'], ['v_ifcs_proximity_assist_toggle', 'Assist. prossimità'], ['v_ifcs_toggle_gforce_safety', 'G-safe'],
-    ['v_ifcs_vector_decoupling_toggle', 'Decoupled'], ['v_master_mode_set_scm', 'Modo SCM'], ['v_invoke_ping', '📡 Ping radar'],
-    ['v_power_toggle_shields', '⚠ Scudi on/off'], ['v_power_toggle_thrusters', '⚠ Motori on/off'], ['v_power_toggle_weapons', 'Armi on/off']];
-  const RISKY = new Set(['v_power_toggle_shields', 'v_power_toggle_thrusters']);
+    ['v_ifcs_vector_decoupling_toggle', 'Decoupled'], ['v_master_mode_set_nav', 'Modo NAV'], ['v_master_mode_set_scm', 'Modo SCM'], ['v_invoke_ping', '📡 Ping radar'],
+    ['v_toggle_qdrive_engagement', '⚠ Quantum']];
+  // ENERGIA: i 9 interruttori che il gioco manda, e i comandi on/off che accetta (le barre 6/24 no: il gioco non le espone)
+  const PW = { powerplants: 'Generatori', engines: 'Motori', weapons: 'Armi', shield_generators: 'Generatori scudi', shield_emitters: 'Emettitori scudi',
+    coolers: 'Raffreddamento', life_support: 'Supporto vitale', gravity_generators: 'Gravità', sensors: 'Sensori' };
+  const PWSET = [['engines', 'thrusters', 'Motori'], ['shield_generators', 'shields', 'Scudi'], ['weapons', 'weapons', 'Armi']];
+  const COMMS = [['v_target_hail', '📞 Chiama il bersaglio (hail)'], ['v_atc_request', '🛬 Chiedi atterraggio / hangar'],
+    ['v_atc_loading_area_request', '📦 Chiedi area di carico'], ['v_toggle_docking_request', '🔗 Richiesta di attracco']];
+  const LABEL = Object.fromEntries([...TASTI, ...COMMS, ['v_flightready', 'Accendi tutto'], ['v_power_set_on', 'Tutto acceso'], ['v_power_set_off', 'Tutto spento'],
+    ...PWSET.flatMap(([, a, l]) => [[`v_power_set_${a}_on`, `${l} accesi`], [`v_power_set_${a}_off`, `${l} spenti`]])]);
+  const RISKY = new Set(['v_power_set_off', 'v_power_set_shields_off', 'v_power_set_thrusters_off', 'v_toggle_qdrive_engagement', 'v_power_toggle_shields', 'v_power_toggle_thrusters']);
+  let page = 'tasti'; try { page = localStorage.getItem('navcom.live.page') || 'tasti'; } catch { /* */ }
   let view3d = null; let meshFor = null; let meshNote = ''; let azioni = null; let armed = null; let cmdMsg = '';
   const MKEY = 'navcom.live.model';
   // Ologramma spento di serie (Lorenzo 21/12: "togli ologramma"); si riaccende da ℹ in fondo alla plancia
@@ -332,8 +341,25 @@ export function initLive({ $, esc, live, geo, flight }) {
     else if (azioni.errore) cmd = `<p class="warn">${esc(azioni.errore)}</p>`;
     else {
       const have = new Set(azioni.azioni.map((a) => a.azione));
-      const btn = TASTI.filter(([k]) => have.has(k)).map(([k, l]) => `<button class="small${armed === k ? ' primary' : ''}" data-cmd="${k}">${armed === k ? 'PREMI ANCORA' : l}</button>`).join('');
-      cmd = `<div class="lv-cmds">${btn || '<span class="dim">Il gioco non offre comandi adesso (non sei ai comandi?).</span>'}</div><p class="dim lv-cmdmsg">${esc(cmdMsg) || 'Quelli con ⚠ vanno premuti due volte.'}</p>`;
+      const b = (k, l, cls = '') => (have.has(k) ? `<button class="small${cls}${armed === k ? ' primary' : ''}" data-cmd="${k}">${armed === k ? 'PREMI ANCORA' : l}</button>` : '');
+      const ready = have.has('v_flightready') ? 'v_flightready' : 'v_power_set_on';
+      const pages = [['tasti', '🎛 TASTI'], ['energia', '⚡ ENERGIA'], ['comms', '📞 COMUNICAZIONI']]
+        .map(([k, l]) => `<button class="small${page === k ? ' on' : ''}" data-page="${k}" aria-pressed="${page === k}">${l}</button>`).join('');
+      let body = '';
+      if (page === 'energia') {
+        const tiles = Object.entries(PW).map(([k, l]) => { const x = nave?.power?.[k]; return `<span class="lv-pw ${x ? 'ok' : 'off'}">${esc(l)} ${x == null ? '—' : x ? 'ON' : 'OFF'}</span>`; }).join('');
+        const rows = PWSET.map(([k, a, l]) => { const x = nave?.power?.[k];
+          return `<div class="lv-pwrow"><span>${esc(l)}</span><b class="${x ? 'ok' : 'warn'}">${x == null ? '—' : x ? 'ACCESI' : 'SPENTI'}</b>${x === false || x == null ? b(`v_power_set_${a}_on`, 'ACCENDI') : ''}${x !== false ? b(`v_power_set_${a}_off`, `${a === 'weapons' ? '' : '⚠ '}SPEGNI`) : ''}</div>`; }).join('');
+        body = `<div class="lv-pws lv-pwall">${tiles}</div>${rows}<div class="lv-cmds">${b('v_power_set_on', '⏻ TUTTO ACCESO')}${b('v_power_set_off', '⚠ SPEGNI TUTTO')}</div>
+          <p class="dim">Le barre dell'energia (i 6/24 dello schermo in nave) il gioco non le fa muovere da fuori; raffreddamento, supporto vitale e gravità si vedono ma non hanno un comando.</p>`;
+      } else if (page === 'comms') {
+        body = `<div class="lv-cmds lv-big">${COMMS.map(([k, l]) => b(k, l)).join('') || '<span class="dim">Il gioco non offre comandi di comunicazione adesso.</span>'}</div>
+          <p class="dim">"Chiama il bersaglio" chiama quello che hai agganciato (la stazione, come il tasto HAIL in nave). Chiamate in arrivo e risposte il gioco non le manda fuori.</p>`;
+      } else {
+        body = `<div class="lv-cmds">${TASTI.map(([k, l]) => b(k, l)).join('') || '<span class="dim">Il gioco non offre comandi adesso (non sei ai comandi?).</span>'}</div>`;
+      }
+      cmd = `<div class="lv-cmds lv-ready">${b(ready, '⏻ ACCENDI TUTTO', ' lv-readybtn')}</div><div class="lv-pages">${pages}</div>${body}
+        <p class="dim lv-cmdmsg">${esc(cmdMsg) || 'Un tocco = un comando. Quelli con ⚠ vanno premuti due volte.'}</p>`;
     }
     const p = live.get(); const [bc, bt] = STATO[p.collegamento] ?? ['wait', p.collegamento];
     return `<div class="lv-side-top"><h3>🚀 ${esc(nave?.nome ?? 'nessuna nave')}</h3><span class="lv-sp"></span>
@@ -344,7 +370,7 @@ export function initLive({ $, esc, live, geo, flight }) {
       <div class="lv-faces">${fbox(0, 'ANTERIORE')}${fbox(2, 'SINISTRO')}${fbox(3, 'DESTRO')}${fbox(1, 'POSTERIORE')}</div>
       <div class="lv-spie">${spie}</div>
       <p>Luci <b>${nave.luci ? 'accese' : 'spente'}</b> · porte <b>${nave.porte ? `${nave.porte.aperte ? 'aperte' : 'chiuse'}${nave.porte.bloccate ? ', bloccate' : ''}` : '—'}</b> · carrello <b>${esc(vol?.carrello ?? '—')}</b>${vol?.a_terra ? ' · a terra' : ''}</p>
-      ${pw ? `<div class="lv-pws"><small>ALIMENTAZIONE</small>${pw}</div>` : ''}${as ? `<div class="lv-pws"><small>ASSISTENZE</small>${as}</div>` : ''}
+      ${pw && page !== 'energia' ? `<div class="lv-pws"><small>ALIMENTAZIONE</small>${pw}</div>` : ''}${as ? `<div class="lv-pws"><small>ASSISTENZE</small>${as}</div>` : ''}
       <h4>TASTI COMANDO</h4>${cmd}` : '<p class="dim">Siediti ai comandi di una nave per vedere la plancia.</p>'}
       <details class="lv-more"${moreOpen ? ' open' : ''}><summary>ℹ ologramma</summary>
       <p><label><input type="checkbox" id="lv-holo" ${holoOn ? 'checked' : ''}> mostra l'ologramma 3D della nave</label></p>${holoOn ? `<p class="dim">${esc(meshNote)} Trascina per girare, rotella o due dita per lo zoom, doppio tocco ferma la rotazione.</p>
@@ -357,7 +383,7 @@ export function initLive({ $, esc, live, geo, flight }) {
     armed = null; cmdMsg = 'Mando…'; renderSide();
     const r = await live.api('/api/comando', { body: { azione: k } });
     const e = r.data?.esito;
-    cmdMsg = e === 'ok' ? `✓ ${TASTI.find(([x]) => x === k)?.[1] ?? k}` : e === 'filtered' ? 'Il gioco l\'ha bloccato adesso (menu, filmato, pilota a terra).' : e === 'rate_limited' ? 'Troppo presto, riprova.' : `Non fatto: ${r.data?.messaggio ?? e ?? r.status}`;
+    cmdMsg = e === 'ok' ? `✓ ${LABEL[k] ?? k}` : e === 'filtered' ? 'Il gioco l\'ha bloccato adesso (menu, filmato, pilota a terra).' : e === 'rate_limited' ? 'Troppo presto, riprova.' : `Non fatto: ${r.data?.messaggio ?? e ?? r.status}`;
     renderSide();
   }
 
@@ -407,6 +433,7 @@ export function initLive({ $, esc, live, geo, flight }) {
     else if (t.id === 'lv-box-save') { live.api('/api/scatola', { body: {} }).then((r) => { boxes = null; if (!r.data?.salvata) cmdMsg = ''; render(); }); }
     else if (t.dataset.box) openBox(+t.dataset.box);
     else if (t.dataset.cmd) press(t.dataset.cmd);
+    else if (t.dataset.page) { page = t.dataset.page; armed = null; try { localStorage.setItem('navcom.live.page', page); } catch { /* */ } renderSide(); }
     else if (t.id === 'lv-cockpit') cockpit(!cpOn, true);
     else if (t.id === 'lv-m-flip' || t.id === 'lv-m-up') {
       const o = morient[meshFor] ?? {};
