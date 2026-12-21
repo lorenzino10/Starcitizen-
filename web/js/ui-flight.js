@@ -6,6 +6,8 @@ import { loadFlight, saveFlight, popUndo, newId, markStepDone } from './flight/s
 import { RED_WIND_2026_12_20 } from './flight/example.js';
 import { makeTimeModel, fmtDur, fmtClock, TIMING_DEFAULTS } from './flight/timing.js';
 import { DRIVES, SHIPS, driveProfile, stockDriveFor, shipInfo } from './flight/drives.js';
+import { initImport } from './ui-import.js';
+import { loadWallet, saveWallet, addMoney } from './shop/wallet.js';
 
 const KINDS = new Set(['station', 'gateway', 'city', 'outpost', 'poi', 'personal']);
 const SYS = { stanton: 'Stanton', pyro: 'Pyro', nyx: 'Nyx' };
@@ -105,10 +107,11 @@ export function initFlight({ $, esc, geo, home }) {
     box.innerHTML = S.contracts.map((c) => {
       const loaded = c.pickups.filter((p) => p.loaded != null).length; const deliv = c.pickups.filter((p) => p.delivered).length;
       const state = c.done ? '<span class="ok">✓ CONSEGNATO</span>' : loaded ? `caricati ${loaded}/${c.pickups.length}` : `${c.pickups.length} ritiri`;
+      const cash = c.done && c.reward && !c.cashed ? `<button class="small primary" data-cash="${esc(c.id)}" title="Aggiunge la paga al PORTAFOGLIO">💰 INCASSA ${n0(c.reward)} aUEC</button>` : c.cashed ? '<span class="ok">💰 incassato</span>' : '';
       return `<div class="fl-card${c.done ? ' done' : ''}">
         <div class="fl-card-h"><b>${esc(c.commodity)} ${n0(c.totalScu)} SCU</b> → ${esc(c.dest.name)}
           <span class="fl-card-btn"><button class="small" data-edit="${esc(c.id)}" title="Modifica">✎</button><button class="small danger" data-del="${esc(c.id)}" title="Elimina">✕</button></span></div>
-        <div class="fl-card-s">${state}${deliv && !c.done ? ` · consegnati ${deliv}` : ''}${c.reward ? ` · ${n0(c.reward)} aUEC` : ''}</div>
+        <div class="fl-card-s">${state}${deliv && !c.done ? ` · consegnati ${deliv}` : ''}${c.reward ? ` · ${n0(c.reward)} aUEC` : ''}${c.source === 'foto' ? ' · 📷' : ''} ${cash}</div>
         <div class="fl-card-p">${c.pickups.map((p) => `<span class="${p.delivered ? 'ok' : p.loaded != null ? 'fl-in' : ''}">${esc(p.name)}${p.scu ? ` (${n0(p.scu)})` : ''}</span>`).join(' · ')}</div>
       </div>`;
     }).join('') + (pay ? `<p class="fl-pay">Paga in corso: <b>${n0(pay)} aUEC</b></p>` : '')
@@ -118,6 +121,11 @@ export function initFlight({ $, esc, geo, home }) {
       const c = S.contracts.find((x) => x.id === b.dataset.del);
       if (!confirm(`Eliminare il contratto ${c.commodity} ${c.totalScu} SCU?`)) return;
       S.contracts = S.contracts.filter((x) => x.id !== c.id); save(); render();
+    }; });
+    box.querySelectorAll('[data-cash]').forEach((b) => { b.onclick = () => {
+      const c = S.contracts.find((x) => x.id === b.dataset.cash); if (!c?.reward || c.cashed) return;
+      const w = loadWallet(); addMoney(w, c.reward, `paga contratto ${c.label} → ${c.dest.name}`); saveWallet(w);
+      c.cashed = true; save(); render();
     }; });
     $('fl-clear').onclick = () => { if (confirm('Eliminare TUTTI i contratti del piano di volo?')) { S.contracts = []; S.history = []; save(); render(); } };
   }
@@ -255,6 +263,16 @@ export function initFlight({ $, esc, geo, home }) {
   }
   function render() { renderContracts(); renderPlan(); }
 
+  // ---------------------------------------------------------------- IMPORTA DA FOTO
+  const importer = initImport({
+    $, esc, newId,
+    places: () => (G()?.places ?? []).filter((p) => p.pos && KINDS.has(p.kind)),
+    resolve: (name, sys) => resolve(name, sys),
+    existing: () => S.contracts,
+    add: (list) => { S.contracts.push(...list); save(); render(); },
+    isActive: () => $('tab-flight')?.classList.contains('active'),
+  });
+
   renderTop(); renderTiming(); renderContracts(); waitGeo();
-  return { show: () => { if (!geoReady) waitGeo(); else render(); } };
+  return { show: () => { if (!geoReady) waitGeo(); else render(); }, openImport: () => importer.open() };
 }

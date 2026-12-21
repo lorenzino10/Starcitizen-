@@ -1,0 +1,187 @@
+// IMPORTA DA FOTO (dentro PIANO DI VOLO): trascini o incolli le foto/screenshot dei contratti,
+// NAVCOM legge merce, SCU, consegna, ritiri e paga, te li fa controllare e li aggiunge al piano.
+// Niente viene aggiunto senza il tuo ✓: quello che la lettura non ha capito resta evidenziato.
+import { readImage } from './flight/reader.js';
+import { buildProposals, proposalToContract, signature } from './flight/parse.js';
+import { loadKey, saveKey, AI_MODEL } from './flight/vision.js';
+import { loadWallet, saveWallet, setBalance } from './shop/wallet.js';
+
+const n0 = (x) => Math.round(x).toLocaleString('it-IT');
+const ENGINE_KEY = 'navcom.import.engine';
+
+/**
+ * @param o.places   () => luoghi con posizione [{id,name,system,kind}]
+ * @param o.resolve  (nome, sistema) -> luogo (stesso abbinamento del modulo contratto)
+ * @param o.existing () => contratti gia' nel piano
+ * @param o.add      (contratti) => void
+ * @param o.newId    () => id
+ * @param o.isActive () => true se il PIANO DI VOLO e' la scheda aperta (per Ctrl+V)
+ */
+export function initImport({ $, esc, places, resolve, existing, add, newId, isActive }) {
+  const box = $('fl-imp');
+  let engine = 'auto'; try { engine = localStorage.getItem(ENGINE_KEY) ?? 'auto'; } catch { /* */ }
+  const jobs = []; // {id, name, status, error, result, proposals:[{p, added, dropped}]}
+
+  box.innerHTML = `
+    <div class="fl-imp-h"><h3>📷 IMPORTA DA FOTO</h3><button type="button" class="small" id="fl-imp-x" title="Chiudi">✕</button></div>
+    <label class="fl-drop" id="fl-drop" tabindex="0">
+      <b>Trascina qui le foto o gli screenshot dei contratti</b>
+      <span>oppure tocca per scegliere i file · sul PC: tasto <kbd>STAMP</kbd> nel gioco, poi <kbd>Ctrl</kbd>+<kbd>V</kbd> qui</span>
+      <input type="file" id="fl-imp-file" accept="image/*" multiple hidden>
+    </label>
+    <div class="fl-eng" role="radiogroup" aria-label="Come leggere">
+      <label><input type="radio" name="fl-eng" value="auto"> automatica</label>
+      <label><input type="radio" name="fl-eng" value="ai"> AI (anche foto dal telefono)</label>
+      <label><input type="radio" name="fl-eng" value="locale"> locale (gratis, solo screenshot del PC)</label>
+    </div>
+    <details class="fl-key" id="fl-key"><summary></summary>
+      <p class="hint">La lettura AI manda la foto a Claude (${esc(AI_MODEL)}) con la <b>tua</b> chiave API di <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. La chiave resta solo in questo browser, non va nel sito né nel repository. Costo indicativo: 2-5 centesimi di dollaro a foto, addebitati sul tuo account Anthropic.</p>
+      <div class="row wrap"><input id="fl-key-in" type="password" autocomplete="off" placeholder="sk-ant-..." style="flex:1 1 260px"><button type="button" class="small" id="fl-key-save">SALVA</button><button type="button" class="small danger" id="fl-key-del">TOGLI</button></div>
+    </details>
+    <div id="fl-imp-out"></div>`;
+
+  const keyState = () => {
+    const k = loadKey();
+    $('fl-key').querySelector('summary').innerHTML = k ? `🔑 Chiave API Claude salvata (…${esc(k.slice(-4))})` : '🔑 Chiave API Claude per la lettura AI <span style="color:var(--amber)">(non impostata)</span>';
+    $('fl-key-in').value = '';
+  };
+  keyState();
+  $('fl-key-save').onclick = () => { const v = $('fl-key-in').value.trim(); if (v) { saveKey(v); keyState(); } };
+  $('fl-key-del').onclick = () => { saveKey(''); keyState(); };
+  box.querySelectorAll('input[name="fl-eng"]').forEach((r) => {
+    r.checked = r.value === engine;
+    r.onchange = () => { engine = r.value; try { localStorage.setItem(ENGINE_KEY, engine); } catch { /* */ } };
+  });
+
+  const open = () => { box.hidden = false; $('fl-photo').hidden = true; };
+  const close = () => { box.hidden = true; $('fl-photo').hidden = false; };
+  $('fl-photo').onclick = open;
+  $('fl-imp-x').onclick = close;
+  $('fl-imp-file').onchange = (e) => { handle([...e.target.files]); e.target.value = ''; };
+  const drop = $('fl-drop');
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); handle([...(e.dataTransfer?.files ?? [])]); });
+  // Ctrl+V di uno screenshot quando il PIANO DI VOLO e' aperto (non dentro un campo di testo)
+  document.addEventListener('paste', (e) => {
+    if (!isActive()) return;
+    const files = [...(e.clipboardData?.items ?? [])].filter((i) => i.type.startsWith('image/')).map((i) => i.getAsFile()).filter(Boolean);
+    if (!files.length) return;
+    e.preventDefault(); open(); handle(files.map((f, i) => new File([f], `screenshot incollato ${new Date().toLocaleTimeString('it-IT')}${files.length > 1 ? ` (${i + 1})` : ''}.png`, { type: f.type })));
+  });
+
+  async function handle(files) {
+    const imgs = files.filter((f) => !f.type || f.type.startsWith('image/')); // alcuni telefoni non dicono il tipo
+    if (!imgs.length) return;
+    for (const f of imgs) {
+      const job = { id: newId(), name: f.name || 'immagine', status: 'in coda', error: null, result: null, proposals: [] };
+      jobs.unshift(job); render();
+      try {
+        job.status = 'lettura…'; render();
+        job.result = await readImage(f, { engine, onProgress: (m) => { const pct = m?.progress != null ? ` ${Math.round(m.progress * 100)}%` : ''; job.status = `${statusIt(m?.status)}${pct}`; renderStatus(job); } });
+        job.proposals = job.result.contracts.flatMap((raw) => buildProposals(raw, { places: places() })).map((p) => ({ p, added: false, dropped: false }));
+        job.status = 'letto';
+      } catch (e) { job.error = e.message ?? String(e); job.status = 'errore'; console.error(e); }
+      render();
+    }
+  }
+  const statusIt = (s) => ({ 'loading tesseract core': 'carico il lettore', 'initializing tesseract': 'avvio il lettore', 'loading language traineddata': 'carico italiano e inglese', 'initializing api': 'avvio', 'recognizing text': 'leggo il testo' }[s] ?? s ?? 'lettura');
+
+  function renderStatus(job) { const el = box.querySelector(`[data-job="${job.id}"] .fl-job-st`); if (el) el.textContent = job.status; }
+
+  // ---------------------------------------------------------------- schede delle immagini
+  function render() {
+    const out = $('fl-imp-out');
+    out.innerHTML = jobs.map((j) => {
+      const r = j.result;
+      const cost = r?.usage ? ((r.usage.input_tokens ?? 0) * 4 + (r.usage.output_tokens ?? 0) * 20) / 1e6 : null;
+      const head = `<div class="fl-job-h">${r?.thumb ? `<img src="${r.thumb}" alt="">` : ''}<div><b>${esc(j.name)}</b><br><span class="fl-job-st ${j.error ? 'err' : 'dim'}">${esc(j.error ? `errore: ${j.error}` : j.status)}</span>
+        ${r ? `<br><small class="dim">lettura ${r.engine === 'ai' ? 'AI' : 'locale'}${cost != null ? ` · costo ≈ $${cost.toFixed(3)}` : ''}</small>` : ''}</div><button type="button" class="small" data-close="${esc(j.id)}" title="Togli dall'elenco">✕</button></div>`;
+      let body = '';
+      if (r && r.wallet != null) body += `<div class="fl-wal">💰 Saldo letto: <b>${n0(r.wallet)} aUEC</b> <button type="button" class="small primary" data-wallet="${esc(j.id)}">SALVA NEL PORTAFOGLIO</button></div>`;
+      if (r && !j.proposals.length && r.wallet == null) {
+        body += r.engine === 'locale'
+          ? '<p class="fl-warn">Non ho trovato un contratto in questa immagine. Con la lettura locale servono screenshot del PC (tasto STAMP): le foto del monitor col telefono non si leggono. Prova la lettura AI.</p>'
+          : '<p class="fl-warn">In questa immagine non vedo un contratto di trasporto. Apri il contratto nel mobiGlas (scheda ACCETTATO) e rifai la foto con gli OBIETTIVI PRIMARI ben visibili.</p>';
+        if (r.text) body += `<details><summary class="dim">testo letto</summary><pre class="fl-ocr">${esc(r.text)}</pre></details>`;
+      }
+      body += j.proposals.map((x, i) => proposalCard(j, x, i)).join('');
+      return `<div class="fl-job" data-job="${esc(j.id)}">${head}${body}</div>`;
+    }).join('');
+    bind(out);
+  }
+
+  const dupOf = (p) => {
+    const c = proposalToContract(p, 'x'); if (!c) return null;
+    const sig = signature(c);
+    return existing().find((e) => !e.done && signature(e) === sig) ?? null;
+  };
+  function proposalCard(j, x, i) {
+    const p = x.p; const k = `${j.id}:${i}`;
+    if (x.added) return `<div class="fl-prop ok">✓ Aggiunto: <b>${esc(p.commodity)} ${n0(p.totalScu)} SCU</b> → ${esc(p.dest.name)}</div>`;
+    if (x.dropped) return '';
+    const dup = dupOf(p);
+    const bad = (cond) => (cond ? ' class="bad"' : '');
+    return `<form class="fl-prop" data-k="${esc(k)}" autocomplete="off">
+      ${p.company || p.title ? `<div class="dim fl-prop-t">${esc([p.company, p.title].filter(Boolean).join(' · '))}</div>` : ''}
+      <div class="fl-f2"><label>Merce <input name="com" list="fl-coms" value="${esc(p.commodity)}"></label><label>SCU <input name="scu" type="number" min="1" step="1" value="${p.totalScu || ''}"${bad(!(p.totalScu > 0))}></label></div>
+      <label>Consegna a <input name="dest" list="fl-places" value="${esc(p.dest.name ?? '')}"${bad(!p.dest.id || !p.dest.sure)}></label>
+      <div class="fl-f-lab">Ritiri</div>
+      <div class="fl-prop-picks">${p.pickups.map((q) => `<div class="fl-pick"><input class="fl-pk-name" list="fl-places" value="${esc(q.name)}"${bad(!q.id || !q.sure)}><input class="fl-pk-scu" type="number" min="1" step="1" placeholder="SCU ?" value="${q.scu ?? ''}"><button type="button" class="small" data-rm>✕</button></div>`).join('')}</div>
+      <button type="button" class="small" data-addpick>＋ ritiro</button>
+      <label>Paga in aUEC <input name="pay" type="number" min="0" step="1" value="${p.reward ?? ''}"></label>${p.rewardNote ? `<small class="dim">${esc(p.rewardNote)}</small>` : ''}
+      ${p.issues.length ? `<ul class="fl-issues">${p.issues.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p class="ok fl-okread">✓ Letto tutto: controlla e aggiungi.</p>'}
+      ${dup ? `<p class="fl-warn">Sembra già nel piano: ${esc(dup.label)} → ${esc(dup.dest?.name ?? '')}.</p>` : ''}
+      <p class="err fl-prop-msg"></p>
+      <div class="fl-f2"><button type="submit" class="primary">✓ AGGIUNGI AL PIANO</button><button type="button" data-drop>SCARTA</button></div>
+    </form>`;
+  }
+
+  function bind(out) {
+    out.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => { const i = jobs.findIndex((j) => j.id === b.dataset.close); if (i >= 0) jobs.splice(i, 1); render(); }; });
+    out.querySelectorAll('[data-wallet]').forEach((b) => { b.onclick = () => {
+      const j = jobs.find((x) => x.id === b.dataset.wallet); if (!j?.result?.wallet) return;
+      const w = loadWallet(); setBalance(w, j.result.wallet, 'letto da una foto del mobiGlas'); saveWallet(w);
+      b.replaceWith(Object.assign(document.createElement('span'), { className: 'ok', textContent: '✓ salvato nel portafoglio' }));
+    }; });
+    out.querySelectorAll('form.fl-prop').forEach((f) => {
+      const [jid, idx] = f.dataset.k.split(':'); const j = jobs.find((x) => x.id === jid); const x = j?.proposals[+idx]; if (!x) return;
+      f.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => b.parentElement.remove(); });
+      f.querySelector('[data-addpick]').onclick = () => {
+        f.querySelector('.fl-prop-picks').insertAdjacentHTML('beforeend', '<div class="fl-pick"><input class="fl-pk-name" list="fl-places" placeholder="es. Checkmate"><input class="fl-pk-scu" type="number" min="1" step="1" placeholder="SCU ?"><button type="button" class="small" data-rm>✕</button></div>');
+        const last = f.querySelector('.fl-prop-picks').lastElementChild; last.querySelector('[data-rm]').onclick = () => last.remove(); last.querySelector('input').focus();
+      };
+      f.querySelector('[data-drop]').onclick = () => { x.dropped = true; render(); };
+      f.onsubmit = (e) => { e.preventDefault(); submit(f, x); };
+    });
+  }
+
+  function submit(f, x) {
+    const msg = (t) => { f.querySelector('.fl-prop-msg').textContent = t; };
+    const p = x.p;
+    const commodity = f.com.value.trim(); const total = +f.scu.value;
+    if (!commodity) return msg('Scrivi la merce.');
+    if (!(total > 0)) return msg('Scrivi gli SCU del contratto.');
+    // stesso testo della proposta -> luogo gia' abbinato; testo cambiato -> abbinamento del modulo contratto
+    const pick = (text, orig, sys) => (orig?.id && text === orig.name ? { id: orig.id, name: orig.name, system: orig.system } : resolve(text, sys));
+    const d = pick(f.dest.value.trim(), p.dest, null);
+    if (!d) return msg('Luogo di consegna non trovato: sceglilo dall\'elenco.');
+    const rows = [...f.querySelectorAll('.fl-pick')].map((r) => ({ name: r.querySelector('.fl-pk-name').value.trim(), scu: r.querySelector('.fl-pk-scu').value })).filter((r) => r.name);
+    if (!rows.length) return msg('Aggiungi almeno un luogo di ritiro.');
+    const pickups = [];
+    for (const r of rows) {
+      const orig = p.pickups.find((q) => q.name === r.name);
+      const pl = pick(r.name, orig, d.system);
+      if (!pl) return msg(`Ritiro "${r.name}" non trovato: sceglilo dall'elenco.`);
+      const scu = r.scu === '' ? null : +r.scu;
+      pickups.push({ id: pl.id, name: pl.name, scu: scu > 0 ? scu : null });
+    }
+    const known = pickups.reduce((n, q) => n + (q.scu ?? 0), 0);
+    if (known > total) return msg(`Gli SCU dei ritiri (${known}) superano il totale (${total}).`);
+    add([{ id: newId(), label: `${commodity} ${total}`, commodity, totalScu: total, reward: +f.pay.value || null, dest: { id: d.id, name: d.name }, pickups, source: 'foto' }]);
+    x.p = { ...p, commodity, totalScu: total, dest: { ...p.dest, name: d.name } };
+    x.added = true; render();
+  }
+
+  return { open, refresh: render };
+}
