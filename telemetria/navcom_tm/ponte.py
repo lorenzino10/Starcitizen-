@@ -263,7 +263,7 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
                 return self._html(MODULO.format(msg="") if accesso else "<p>Il ponte è aperto solo a questo PC.</p>")
             if u.path in ("/abbina", "/ponte/qrcode.js"):
                 if not self._locale() or not accesso:
-                    return self._html("<p>L'abbinamento si fa solo dal PC dove gira il ponte, avviato con LAN.</p>", 403)
+                    return self._html("<p>Il collegamento del telefono si fa solo dal PC dove gira il ponte, avviato dall'icona NAVCOM (modo LAN). Chiudi il ponte e riaprilo dall'icona.</p>", 403)
                 if u.path == "/ponte/qrcode.js":
                     return self._statico("qrcode-generator-1.4.4.js", radice=STATIC)
                 if (q.get("nuovo") or [""])[0] == "1":

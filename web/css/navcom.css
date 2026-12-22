@@ -519,6 +519,7 @@ tr.cb-focus td { background: rgba(255, 179, 71, .08); }
 .cb-sync[hidden] { display: none; }
 
 /* ATLANTE 3D v2 + layout HONOR MAGIC V5 aperto (schermo interno 7,95", quasi quadrato, touch) */
+a.pairbtn { text-decoration: none; color: var(--cyan); border-color: var(--cyan); }
 .foldbtn { background: none; border: 1px solid var(--line); color: var(--dim); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: .78rem; letter-spacing: .1em; cursor: pointer; }
 body.fold .foldbtn { color: var(--cyan); border-color: var(--cyan); }
 .fold-only { display: none; } body.fold .fold-only { display: inline; } body.fold .pc-only { display: none; }
