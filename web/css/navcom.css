@@ -1023,3 +1023,90 @@ button.lv-chip { cursor: pointer; } button.lv-chip:hover { border-color: var(--a
 .lv-cmds.lv-ready { display: block; }
 .lv-ready .lv-readybtn { display: block; width: 100% !important; max-width: none; }
 body.lv-cockpit .lv-cmds.lv-ready { display: block; }
+
+/* ======================================================================
+   STILE LIBERATOR (LIVE): verde-acqua degli schermi Anvil, riquadri con
+   doppio bordo, numeri luminosi, tasti grossi, rischiosi a strisce.
+   ====================================================================== */
+#tab-live, body.lv-cockpit {
+  --lg: #35e6b4; --lg2: #1f9c7a; --ldim: #2f7a66; --ltxt: #d8fff2; --lbg: #08130f; --lbtn: #0c1d18;
+  --panel: #08130f; --line: #1f9c7a; --text: #d8fff2; --dim: #4f9c86; --cyan: #35e6b4; --accent: #35e6b4; --green: #35e6b4;
+}
+#tab-live { background: radial-gradient(ellipse at 50% 0%, #0b1a16, #050b09 70%); margin: -10px; padding: 14px; border-radius: 10px; }
+body.lv-cockpit { background: #050b09; }
+#tab-live .panel, #tab-live .lv-bx { background: var(--lbg); border: 2px solid var(--lg2); border-radius: 8px;
+  box-shadow: inset 0 0 0 2px #06100d, inset 0 0 22px rgba(53, 230, 180, .06); }
+#tab-live .lv-bx { padding: 12px 14px; min-width: 0; }
+#tab-live h3, #tab-live h4, #tab-live small, #tab-live .lv-k, #tab-live .lv-grid small, #tab-live .lv-meter span {
+  font-family: "Inter Display", "Segoe UI", system-ui, sans-serif; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--lg2); }
+#tab-live h3 { color: var(--lg); }
+#tab-live .lv-k { font-size: .7rem; margin: 10px 0 0; }
+#tab-live .lv-hl { color: var(--ltxt); }
+#tab-live .lv-num, #tab-live .lv-big, #tab-live .lv-xl, #tab-live .lv-l, #tab-live .lv-m, #tab-live .lv-mono, #tab-live td.r, #tab-live .lv-meter em {
+  font-family: "DejaVu Sans Mono", "Cascadia Mono", Consolas, monospace; color: var(--ltxt); text-shadow: 0 0 8px rgba(53, 230, 180, .45); }
+#tab-live .lv-xl { display: block; font-size: clamp(2.6rem, 5.5vw, 5.2rem); line-height: 1.05; font-weight: 400; }
+#tab-live .lv-xl em { font-size: .3em; font-style: normal; }
+#tab-live .lv-l { display: block; font-size: clamp(1.9rem, 3.4vw, 3.2rem); font-weight: 400; }
+#tab-live .lv-m { display: block; font-size: clamp(1.2rem, 2vw, 1.7rem); font-weight: 400; margin: 6px 0 2px; }
+#tab-live .lv-mono { margin: 4px 0; font-size: 1.05rem; }
+#tab-live .lv-note { font-size: .78rem; margin: 8px 0 0; }
+/* tasti */
+#tab-live button { font-family: "Inter Display", "Segoe UI", system-ui, sans-serif; font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--lg); background: linear-gradient(#10241f, #0a1714); border: 2px solid var(--lg2); border-radius: 8px; box-shadow: inset 0 1px 0 #1d4a3e, 0 3px 0 #000; }
+#tab-live button:hover { border-color: var(--lg); background: linear-gradient(#143029, #0c1d18); }
+#tab-live button.lv-readybtn, #tab-live .lv-nav button[aria-selected="true"], #tab-live .lv-pages button.on { background: var(--lg); color: #04140f; border-color: var(--lg); text-shadow: none; }
+#tab-live button.lv-w { color: #ffb347; border-color: #ffb347; background: repeating-linear-gradient(-45deg, #2a1a08 0 8px, #120d06 8px 16px); }
+#tab-live button.lv-armed { color: #120d06; background: #ffb347; border-color: #ffb347; animation: lv-blink .6s steps(2) infinite; }
+@keyframes lv-blink { 50% { filter: brightness(1.35); } }
+#tab-live .lv-nav button { color: var(--lg); border-color: var(--lg2); padding: 10px 14px; }
+#tab-live .lv-chip { border-width: 2px; border-radius: 6px; font-family: "Inter Display", system-ui, sans-serif; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; font-size: .72rem; box-shadow: none; }
+#tab-live .lv-chip.ok { background: var(--lg); color: #04140f; border-color: var(--lg); }
+#tab-live .lv-chip.off { color: var(--ldim); border-color: #16352d; background: transparent; }
+/* barre a segmenti */
+#tab-live .lv-meter { grid-template-columns: 96px 1fr 84px; }
+#tab-live .lv-meter i { height: 18px; border-radius: 2px; background: repeating-linear-gradient(90deg, #0f2a23 0 11px, transparent 11px 14px); }
+#tab-live .lv-meter i b { background: repeating-linear-gradient(90deg, var(--lg) 0 11px, transparent 11px 14px); filter: drop-shadow(0 0 4px rgba(53, 230, 180, .6)); }
+#tab-live .lv-meter.bad i b { background: repeating-linear-gradient(90deg, #ff5a4a 0 11px, transparent 11px 14px); }
+/* spie e facce */
+#tab-live .lv-spia { border-width: 2px; border-radius: 5px; font-family: "Inter Display", system-ui, sans-serif; font-weight: 700; letter-spacing: .1em; }
+#tab-live .lv-spia.bad { background: #ff5a4a; color: #1a0603; border-color: #ff5a4a; }
+#tab-live .lv-face { border-width: 2px; border-radius: 6px; }
+/* plancia: griglia di riquadri che si adatta alla larghezza (telefono, tablet, 15") */
+#lv-side { container-type: inline-size; }
+#tab-live .lv-side { background: transparent; border: 0; box-shadow: none; padding: 0; }
+.lv-integ { margin-bottom: 8px; } .lv-integ .lv-grid { margin-top: 0; }
+.lv-spie { margin: 0 0 10px; }
+.lv-pg { display: grid; gap: 10px; }
+.lv-pg-nave { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "vel quo qt" "fuel fuel qt" "cmd cmd cmd" "as as as"; }
+#tab-live .lv-cmdgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+#tab-live .lv-cmdgrid button { min-height: 52px; font-size: .78rem; padding: 6px; }
+#tab-live .lv-cmdgrid.lv-two-btn { grid-template-columns: 1fr 1fr; margin-top: 10px; }
+#tab-live .lv-cmdgrid.lv-big button { min-height: 66px; }
+.lv-page .lv-bx + .lv-bx { margin-top: 10px; }
+#tab-live .lv-cmdmsg { margin: 10px 2px; }
+/* tasti delle pagine: sempre in fondo, fissi */
+#tab-live .lv-pages { position: sticky; bottom: 0; z-index: 3; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 10px -2px 0; padding: 10px 2px; background: linear-gradient(transparent, #050b09 18%); }
+#tab-live .lv-pages button { min-height: 50px; font-size: .76rem; padding: 4px; }
+@container (min-width: 1250px) {
+  .lv-pg-nave { grid-template-columns: 1.15fr 1fr 1fr 300px; grid-template-areas: "vel quo qt cmd" "fuel fuel as cmd"; }
+  #tab-live .lv-pg-nave .lv-cmdgrid { grid-template-columns: 1fr; align-content: start; }
+  #tab-live .lv-pg-nave .lv-cmdgrid button { min-height: 58px; font-size: .85rem; }
+}
+@container (max-width: 640px) {
+  .lv-pg-nave { grid-template-columns: minmax(0, 1fr); grid-template-areas: "vel" "qt" "quo" "fuel" "cmd" "as"; }
+  #tab-live .lv-pages { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #tab-live .lv-pages button { min-height: 44px; font-size: .66rem; letter-spacing: .08em; }
+  #tab-live .lv-cmdgrid { grid-template-columns: 1fr 1fr; }
+}
+body.lv-cockpit #tab-live { margin: 0; padding: 8px; border-radius: 0; }
+/* compatto: integrità su una riga e spie su una riga quando c'è spazio */
+@container (min-width: 800px) {
+  .lv-integ { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr); gap: 12px; align-items: center; }
+  .lv-integ .lv-faces { margin: 0; }
+  #tab-live .lv-spie { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+}
+@container (min-width: 1250px) {
+  .lv-pg-nave { grid-template-areas: "vel quo qt cmd" "fuel as as cmd"; }
+  #tab-live .lv-pg-nave .lv-cmdgrid button { min-height: 46px; }
+}
+body.lv-cockpit .lv-state { display: none; }
