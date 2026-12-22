@@ -362,7 +362,18 @@ export function initLive({ $, esc, live, geo, flight }) {
     const asChips = ASSIST.map(([k, l, a]) => { const x = as[k]; const cls = x == null ? 'off' : x ? 'ok' : 'off';
       return a && b.has(a) ? `<button class="lv-chip ${cls}${armed === a ? ' primary' : ''}" data-cmd="${a}" title="tocca per cambiare">${armed === a ? 'ANCORA' : `${l} ${onoff(x)}`}</button>` : `<span class="lv-chip ${cls}">${l} ${onoff(x)}</span>`; }).join('');
     const box = (area, inner) => `<div class="lv-bx" style="grid-area:${area}">${inner}</div>`;
+    const norm = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const qtTo = qt?.destinazione?.nome;
+    const aim = !next || !qtTo ? '' : norm(qtTo).includes(norm(next.name)) || norm(next.name).includes(norm(qtTo))
+      ? '<span class="lv-chip ok">✓ QUANTUM PUNTATO QUI</span>' : `<span class="lv-chip warn">⚠ IL QUANTUM PUNTA A ${esc(qtTo.toUpperCase())}</span>`;
+    const ops = (arr) => arr.map((x) => `${esc(x.what)} ${next.estimated ? '≈' : ''}${n0(x.scu)}`).join(' · ');
+    const nx = next ? `<small>PROSSIMA DESTINAZIONE · ${next.steps} TAPP${next.steps === 1 ? 'A' : 'E'} NEL PIANO</small>
+        <div class="lv-nx"><div><b class="lv-l lv-nxname">→ ${esc(next.name)}</b><p class="lv-k">${esc(next.where ?? '')}${next.legM ? ` · ${fmtDist(next.legM)}` : ''}${next.after ? ` · POI ${esc(next.after.toUpperCase())}` : ' · ULTIMA TAPPA'}</p></div>
+        <div class="lv-nxops">${next.unload ? `<p><span class="lv-op dn">⬇ SCARICA</span> <b>${next.estimated ? '≈' : ''}${n0(next.unload)} SCU</b> <small>${ops(next.unloads)}</small></p>` : ''}${next.load ? `<p><span class="lv-op up">⬆ CARICA</span> <b>${next.estimated ? '≈' : ''}${n0(next.load)} SCU</b> <small>${ops(next.loads)}</small></p>` : ''}</div>
+        <div class="lv-nxact">${next.arrived ? '<span class="lv-chip ok">📡 SEI ARRIVATO</span>' : aim}<button class="lv-nxdone${armed === '#fatto' ? ' lv-armed' : ''}" data-nx="fatto">${armed === '#fatto' ? 'PREMI ANCORA' : '✓ FATTO, PROSSIMA'}</button></div></div>`
+      : `<small>PROSSIMA DESTINAZIONE</small><p class="lv-m dim">Nessun piano di volo.</p><button class="small" data-goto="flight">🧭 apri PIANO DI VOLO</button>`;
     return `<div class="lv-pg lv-pg-nave">
+      ${box('nx', nx)}
       ${box('vel', `<small>VELOCITÀ</small><b class="lv-xl">${vol.velocita == null ? '—' : vol.velocita >= 10000 ? n0(vol.velocita / 1000) : n0(vol.velocita)}<em>${vol.velocita >= 10000 ? ' km/s' : ' m/s'}</em></b>
         ${bar(vol.boost, 'BOOST', vol.boost_critico ? 'CRITICO' : pct(vol.boost), vol.boost_critico ? 'bad' : '')}`)}
       ${box('quo', `<small>QUOTA</small><b class="lv-l">${fmtM(vol.altitudine)}</b><div class="lv-grid">${cell('RADAR', fmtM(vol.quota_radar))}${cell('VSI', vol.vsi == null ? '—' : `${vol.vsi > 0 ? '↑' : vol.vsi < 0 ? '↓' : ''}${Math.abs(vol.vsi).toFixed(1)}`)}${cell('PRUA', vol.prua == null ? '—' : `${n0(vol.prua)}°`)}</div>
@@ -373,7 +384,7 @@ export function initLive({ $, esc, live, geo, flight }) {
         ${qt ? `<b class="lv-m">${qt.destinazione ? `→ ${esc(qt.destinazione.nome)}` : '<span class="dim">nessuna destinazione</span>'}</b>
         <p class="lv-mono">ETA ${fmtEta(qt.eta_s)} · ${qt.distanza_m != null ? fmtDist(qt.distanza_m) : '—'}</p>
         ${qt.stato === 'allineamento' || travel ? `${bar(qt.spool, 'SPOOL', pct(qt.spool))}${bar(qt.calibrazione, 'CALIBRAZ.', pct(qt.calibrazione))}` : ''}` : '<p class="dim">—</p>'}
-        <p class="lv-k lv-hl">${next ? `TAPPA ▸ ${esc(next.name.toUpperCase())}${next.load ? ` · CARICA ≈${n0(next.load)} SCU` : ''}${next.unload ? ` · SCARICA ≈${n0(next.unload)} SCU` : ''}` : 'NESSUN PIANO DI VOLO'}</p>`)}
+`)}
       ${box('as', `<small>ASSISTENZE · TOCCA PER CAMBIARE</small><div class="lv-chips">${asChips}</div>
         <p class="dim lv-note">Vento: il gioco dice solo se la compensazione è accesa. HUD avanzato ${onoff(hud.avanzato_nav || hud.avanzato_scm)}, previsione rotta ${onoff(hud.previsione_rotta)}. STEALTH non ha un tasto diretto: prova ⇄.</p>`)}
       <div class="lv-cmds lv-cmdgrid" style="grid-area:cmd">${ready}${NAVCMD.map(([k, l]) => b(k, l)).join('')}</div>
@@ -510,6 +521,11 @@ export function initLive({ $, esc, live, geo, flight }) {
     else if (t.id === 'lv-box-reload') { boxes = null; render(); }
     else if (t.id === 'lv-box-save') { live.api('/api/scatola', { body: {} }).then((r) => { boxes = null; if (!r.data?.salvata) cmdMsg = ''; render(); }); }
     else if (t.dataset.box) openBox(+t.dataset.box);
+    else if (t.dataset.nx === 'fatto') {
+      // tappa fatta: due tocchi (si annulla dal PIANO DI VOLO con ↶ ANNULLA ULTIMO FATTO)
+      if (armed !== '#fatto') { armed = '#fatto'; renderSide(); setTimeout(() => { if (armed === '#fatto') { armed = null; renderSide(); } }, 3000); return; }
+      armed = null; cmdMsg = flight?.doneStep?.() ? 'Tappa segnata FATTA. Per tornare indietro: PIANO DI VOLO › ↶ ANNULLA ULTIMO FATTO.' : 'Nessun piano di volo.'; renderSide();
+    }
     else if (t.dataset.cmd) press(t.dataset.cmd);
     else if (t.dataset.goto) document.querySelector(`.tabs [data-tab="${t.dataset.goto}"]`)?.click();
     else if (t.dataset.page) { page = t.dataset.page; armed = null; try { localStorage.setItem('navcom.live.page', page); } catch { /* */ } renderSide(); }

@@ -335,7 +335,22 @@ export function initFlight({ $, esc, geo, home, live = null }) {
     // prossima tappa del PIANO DI VOLO, per la plancia LIVE
     nextStep: () => {
       const st = plan && !plan.error ? plan.steps?.[0] : null; if (!st) return null;
-      return { name: placeName(st.place), steps: plan.steps.length, load: st.load.reduce((n, x) => n + x.scu, 0), unload: st.unload.reduce((n, x) => n + x.scu, 0) };
+      const sum = (a) => a.reduce((n, x) => n + x.scu, 0);
+      const byCom = (a) => { const m = new Map(); for (const x of a) m.set(x.commodity, (m.get(x.commodity) ?? 0) + x.scu); return [...m].map(([what, scu]) => ({ what, scu })); };
+      const st2 = plan.steps[1];
+      return {
+        name: placeName(st.place), where: where(st.place), steps: plan.steps.length,
+        load: sum(st.load), unload: sum(st.unload), loads: byCom(st.load), unloads: byCom(st.unload),
+        estimated: [...st.load, ...st.unload].some((x) => x.estimated),
+        legM: st.leg?.m ?? null, arrive: plan.byTime ? st.arrive ?? null : null,
+        arrived: liveStep === 'arrivato', after: st2 ? placeName(st2.place) : null,
+      };
+    },
+    // ✓ FATTO dalla plancia: come il pulsante del PIANO DI VOLO, con gli SCU del piano (correggibili con ↶ ANNULLA)
+    doneStep: () => {
+      const st = plan && !plan.error ? plan.steps?.[0] : null; if (!st) return false;
+      markStepDone(S, { ...st, placeName: placeName(st.place) }); save(); renderTop(); render();
+      return true;
     },
   };
 }
