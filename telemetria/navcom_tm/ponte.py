@@ -450,7 +450,7 @@ MODULO = """<h1>Ponte NAVCOM</h1><p>Apri Google Authenticator e scrivi il codice
 <form method="post" action="/accedi"><input name="codice" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{{6,7}}" maxlength="7" required autofocus>
 <button type="submit">Entra</button></form><p class="err">{msg}</p><p class="n">Il telefono resta abbinato per 30 giorni.</p>"""
 
-ABBINA = """<h1>📱 Collega il telefono</h1>
+ABBINA = """<p><a class="b" href="/" style="display:inline-block;margin-bottom:6px">← TORNA A NAVCOM</a></p><h1>📱 Collega il telefono</h1>
 <p class="n">Telefono e PC sullo stesso Wi-Fi di casa. Si fa una volta sola (il telefono resta ricordato 30 giorni).</p>
 <div class="due"><div><h2>1 · Google Authenticator</h2><p>Apri Authenticator, tocca <b>+</b> › <b>Scansiona un codice QR</b> e inquadra questo:</p>
 <div id="qr1"></div><p class="n">Se non riesci: "Inserisci una chiave" e scrivi <code>{segreto}</code></p></div>
