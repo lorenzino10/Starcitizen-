@@ -243,7 +243,7 @@ def test_comandi_un_tasto_una_azione_col_simulatore():
         assert c.premi("v_lights")["esito"] == "troppo_veloce"  # un tasto alla volta
         import time as _t
         _t.sleep(0.45)
-        assert c.premi("v_self_destruct")["esito"] == "sconosciuto"
+        assert c.premi("v_self_destruct")["esito"] == "vietato"  # mai, nemmeno se il gioco lo offre
         sbagliato = Comandi(f"127.0.0.1:{porta}", "no")
         assert "errore" in sbagliato.azioni()
     finally:

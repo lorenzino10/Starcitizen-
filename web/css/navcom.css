@@ -1122,3 +1122,8 @@ body.lv-cockpit .lv-state { display: none; }
 #tab-live .lv-nxdone { min-height: 52px; font-weight: 800; letter-spacing: .08em; }
 #tab-live .lv-chip.warn { border-color: #ffb347; color: #ffb347; }
 @container (max-width: 900px) { .lv-nx { grid-template-columns: minmax(0, 1fr); } .lv-nxact { min-width: 0; } }
+
+/* ALTRO › TUTTI I COMANDI */
+.lv-all { margin-top: 14px; } .lv-all summary { cursor: pointer; font-weight: 700; letter-spacing: .1em; color: var(--lg, #35e6b4); padding: 8px 0; }
+.lv-all h4 { margin: 12px 0 6px; text-transform: uppercase; letter-spacing: .12em; font-size: .75rem; color: var(--dim); }
+.lv-raw { display: block; font-size: .6rem; opacity: .6; font-family: 'DejaVu Sans Mono', monospace; letter-spacing: 0; text-transform: none; margin-top: 2px; overflow-wrap: anywhere; }

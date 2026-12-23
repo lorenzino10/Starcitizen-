@@ -322,7 +322,7 @@ export function initLive({ $, esc, live, geo, flight }) {
   const PAGES = [['nave', '🚀 NAVE'], ['energia', '⚡ ENERGIA'], ['armi', '🛡 ARMI'], ['mining', '⛏ MINING'], ['salute', '❤ SALUTE'], ['comms', '📞 COMUNIC.'], ['tasti', '🎛 ALTRO']];
   const OPER = { nessuna: '—', volo: 'volo', armi: 'armi', torretta: 'torretta', missili: 'missili', scansione: 'scansione', mining: 'mining', quantum: 'quantum', rifornimento: 'rifornimento', salvage: 'salvage' };
   let page = 'nave'; try { page = localStorage.getItem('navcom.live.page') || 'nave'; if (!PAGES.some(([k]) => k === page)) page = 'nave'; } catch { /* */ }
-  let view3d = null; let meshFor = null; let meshNote = ''; let azioni = null; let armed = null; let cmdMsg = '';
+  let view3d = null; let meshFor = null; let meshNote = ''; let azioni = null; let armed = null; let cmdMsg = ''; let allOpen = false;
   const MKEY = 'navcom.live.model';
   // Ologramma spento di serie (Lorenzo 21/12: "togli ologramma"); si riaccende da ℹ in fondo alla plancia
   let holoOn = false; try { holoOn = localStorage.getItem('navcom.live.holo') === '1'; } catch { /* */ }
@@ -370,7 +370,7 @@ export function initLive({ $, esc, live, geo, flight }) {
     const nx = next ? `<small>PROSSIMA DESTINAZIONE · ${next.steps} TAPP${next.steps === 1 ? 'A' : 'E'} NEL PIANO</small>
         <div class="lv-nx"><div><b class="lv-l lv-nxname">→ ${esc(next.name)}</b><p class="lv-k">${esc(next.where ?? '')}${next.legM ? ` · ${fmtDist(next.legM)}` : ''}${next.after ? ` · POI ${esc(next.after.toUpperCase())}` : ' · ULTIMA TAPPA'}</p></div>
         <div class="lv-nxops">${next.unload ? `<p><span class="lv-op dn">⬇ SCARICA</span> <b>${next.estimated ? '≈' : ''}${n0(next.unload)} SCU</b> <small>${ops(next.unloads)}</small></p>` : ''}${next.load ? `<p><span class="lv-op up">⬆ CARICA</span> <b>${next.estimated ? '≈' : ''}${n0(next.load)} SCU</b> <small>${ops(next.loads)}</small></p>` : ''}</div>
-        <div class="lv-nxact">${next.arrived ? '<span class="lv-chip ok">📡 SEI ARRIVATO</span>' : aim}<button class="lv-nxdone${armed === '#fatto' ? ' lv-armed' : ''}" data-nx="fatto">${armed === '#fatto' ? 'PREMI ANCORA' : '✓ FATTO, PROSSIMA'}</button></div></div>`
+        <div class="lv-nxact">${next.arrived ? '<span class="lv-chip ok">📡 SEI ARRIVATO</span>' : aim}${b('v_starmap', '🗺 MAPPA STELLARE')}<button class="lv-nxdone${armed === '#fatto' ? ' lv-armed' : ''}" data-nx="fatto">${armed === '#fatto' ? 'PREMI ANCORA' : '✓ FATTO, PROSSIMA'}</button></div></div>`
       : `<small>PROSSIMA DESTINAZIONE</small><p class="lv-m dim">Nessun piano di volo.</p><button class="small" data-goto="flight">🧭 apri PIANO DI VOLO</button>`;
     return `<div class="lv-pg lv-pg-nave">
       ${box('nx', nx)}
@@ -427,8 +427,18 @@ export function initLive({ $, esc, live, geo, flight }) {
       <div class="lv-cmds lv-cmdgrid">${BODYCMD.map(([k, l]) => b(k, l)).join('')}</div>
       <p class="dim">Fame e sete sono i numeri del gioco così come arrivano (come nel mobiGlas).</p>`;
   }
+  // ALTRO › TUTTI: la lista vera che manda il gioco, per categoria. Quelli che NAVCOM non conosce vanno premuti due volte.
+  function allCmds(b) {
+    const list = Array.isArray(azioni?.azioni) ? azioni.azioni.filter((a) => !VIETATI.test(a.azione)) : [];
+    if (!list.length) return '';
+    const byCat = new Map(); for (const a of list) { const c = a.categoria || 'altro'; if (!byCat.has(c)) byCat.set(c, []); byCat.get(c).push(a); }
+    const nice = (k) => LABEL[k] ?? k.replace(/^v_|^pc_/, '').replace(/_/g, ' ');
+    return `<details class="lv-all"${allOpen ? ' open' : ''}><summary>📋 TUTTI I COMANDI DEL GIOCO (${list.length})</summary>
+      <p class="dim">La lista esatta che il gioco offre adesso. Il nome tecnico è sotto il tasto. Quelli che NAVCOM non conosce sono a strisce: due tocchi. L'autodistruzione è nascosta e bloccata.</p>
+      ${[...byCat].sort(([x], [y]) => x.localeCompare(y)).map(([c, arr]) => `<h4>${esc(c)} <small class="dim">${arr.length}</small></h4><div class="lv-cmds lv-cmdgrid">${arr.map((a) => b(a.azione, `${esc(nice(a.azione))}${a.tenibile ? ' ⏱' : ''}<small class="lv-raw">${esc(a.azione)}</small>`)).join('')}</div>`).join('')}</details>`;
+  }
   function pagesHtml(io, nave, have, note) {
-    const b = (k, l, cls = '') => (have.has(k) ? `<button class="small${cls}${RISKY.has(k) ? ' lv-w' : ''}${armed === k ? ' lv-armed' : ''}" data-cmd="${k}">${armed === k ? 'PREMI ANCORA' : l}</button>` : '');
+    const b = (k, l, cls = '') => (have.has(k) ? `<button class="small${cls}${twice(k) ? ' lv-w' : ''}${armed === k ? ' lv-armed' : ''}" data-cmd="${k}">${armed === k ? 'PREMI ANCORA' : l}</button>` : '');
     b.has = (k) => have.has(k);
     const ready = have.has('v_flightready') ? 'v_flightready' : 'v_power_set_on';
     const tabs = PAGES.map(([k, l]) => `<button class="small${page === k ? ' on' : ''}" data-page="${k}" aria-pressed="${page === k}">${l}</button>`).join('');
@@ -437,7 +447,7 @@ export function initLive({ $, esc, live, geo, flight }) {
       : page === 'energia' ? pageEnergia(nave, b) : page === 'armi' ? pageArmi(nave, b) : page === 'comms'
         ? `<div class="lv-cmds lv-cmdgrid lv-big">${COMMS.map(([k, l]) => b(k, l)).join('') || '<span class="dim">Il gioco non offre comandi di comunicazione adesso.</span>'}</div>
           <p class="dim">"Chiama il bersaglio" chiama quello che hai agganciato (la stazione, come il tasto HAIL in nave). Chiamate in arrivo e risposte il gioco non le manda fuori.</p>`
-        : page === 'tasti' ? `<div class="lv-cmds lv-cmdgrid">${TASTI.map(([k, l]) => b(k, l)).join('') || '<span class="dim">Nessun comando adesso.</span>'}</div>` : pageNave(nave, b, b(ready, '⏻ ACCENDI TUTTO', ' lv-readybtn'));
+        : page === 'tasti' ? `<div class="lv-cmds lv-cmdgrid">${TASTI.map(([k, l]) => b(k, l)).join('') || '<span class="dim">Nessun comando adesso.</span>'}</div>${allCmds(b)}` : pageNave(nave, b, b(ready, '⏻ ACCENDI TUTTO', ' lv-readybtn'));
     return `<div class="lv-page">${page === 'nave' && nave ? body : `<div class="lv-bx">${body}</div>`}</div>${note || `<p class="dim lv-cmdmsg">${esc(cmdMsg) || 'Un tocco = un comando. Quelli a strisce vanno premuti due volte.'}</p>`}
       <div class="lv-pages">${tabs}</div>`;
   }
@@ -467,8 +477,11 @@ export function initLive({ $, esc, live, geo, flight }) {
       <p class="dim">Il gioco manda uno scafo solo (non i singoli pezzi) e 4 facce di scudo: l'ologramma è colorato con quelli.</p>` : ''}</details>`;
   }
   function renderSide() { const el = $('lv-side'); if (el && view === 'plancia') el.innerHTML = side(); }
+  const VIETATI = /self_destruct|selfdestruct/i; // mai: anche il ponte lo rifiuta
+  const twice = (k) => RISKY.has(k) || !(k in LABEL);
   async function press(k) {
-    if (RISKY.has(k) && armed !== k) { armed = k; renderSide(); setTimeout(() => { if (armed === k) { armed = null; renderSide(); } }, 3000); return; }
+    if (VIETATI.test(k)) { cmdMsg = 'Autodistruzione: bloccata in NAVCOM.'; renderSide(); return; }
+    if (twice(k) && armed !== k) { armed = k; renderSide(); setTimeout(() => { if (armed === k) { armed = null; renderSide(); } }, 3000); return; }
     armed = null; cmdMsg = 'Mando…'; renderSide();
     const r = await live.api('/api/comando', { body: HOLD[k] ? { azione: k, tenuta_ms: HOLD[k] } : { azione: k } });
     const e = r.data?.esito;
@@ -491,7 +504,7 @@ export function initLive({ $, esc, live, geo, flight }) {
         box.querySelector('.lv-nav').addEventListener('click', (e) => { const b = e.target.closest('[data-lv]'); if (!b) return; view = b.dataset.lv; try { localStorage.setItem('navcom.live.view', view); } catch { /* */ } if (view === 'scatola') boxes = null; if (view === 'carriera') live.refreshVisite(); render(); });
         box.addEventListener('click', onClick);
         box.addEventListener('change', onChange);
-        box.addEventListener('toggle', (e) => { if (e.target.classList?.contains('lv-more')) moreOpen = e.target.open; }, true);
+        box.addEventListener('toggle', (e) => { if (e.target.classList?.contains('lv-more')) moreOpen = e.target.open; if (e.target.classList?.contains('lv-all')) allOpen = e.target.open; }, true);
       }
       $('lv-h').innerHTML = header(p);
       for (const b of box.querySelectorAll('[data-lv]')) b.setAttribute('aria-selected', String(b.dataset.lv === view));

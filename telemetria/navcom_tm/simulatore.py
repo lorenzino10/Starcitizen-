@@ -170,7 +170,7 @@ class Servizio(api_pb2_grpc.GameTelemetryServiceServicer):
             yield self.copione.frame()
             time.sleep(1 / self.hz)
 
-    AZIONI = [("v_lights", "vehicle"), ("v_toggle_all_doors", "vehicle"), ("v_toggle_all_doorlocks", "vehicle"),
+    AZIONI = [("v_lights", "vehicle"), ("v_self_destruct", "vehicle"), ("v_starmap", "player"), ("v_toggle_all_doors", "vehicle"), ("v_toggle_all_doorlocks", "vehicle"),
               ("v_toggle_landing_system", "vehicle"), ("v_vtol_toggle", "vehicle"), ("v_power_toggle_shields", "power"),
               ("v_power_toggle_thrusters", "power"), ("v_power_toggle_weapons", "power"), ("v_ifcs_speed_limiter_toggle", "flight"),
               ("v_ifcs_proximity_assist_toggle", "flight"), ("v_ifcs_toggle_gforce_safety", "flight"), ("v_invoke_ping", "radar"),

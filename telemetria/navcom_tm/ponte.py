@@ -148,6 +148,8 @@ class Comandi:
             return {"errore": f"il gioco non da' la lista dei comandi ({e.code().name}): accendi Game Telemetry Actions nelle opzioni"}
 
     def premi(self, azione, tenuta_ms=0):
+        if "self_destruct" in str(azione).lower() or "selfdestruct" in str(azione).lower():
+            return {"esito": "vietato", "messaggio": "Autodistruzione: bloccata in NAVCOM."}
         with self._lock:
             if time.time() - self._ultimo < self.PAUSA_S:
                 return {"esito": "troppo_veloce", "messaggio": "Un tasto alla volta."}
