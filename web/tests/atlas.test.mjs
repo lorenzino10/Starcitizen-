@@ -409,7 +409,8 @@ test('25. regressione: moduli esistenti invariati e nuove funzioni additive', ()
   assert.doesNotMatch(ui, /pdb\.(put|delete|clear)/, 'l\'atlante legge i punti personali, non li modifica');
   assert.doesNotMatch(ui, /store\.(replaceLocations|addCustomPoint|delete)/, 'nessuna modifica alle posizioni importate');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  for (const t of ['plan', 'db', 'reverse', 'route', 'halo', 'logistics', 'data']) assert.match(html, new RegExp(`data-tab="${t}"`));
+  for (const t of ['plan', 'db', 'reverse', 'route', 'halo', 'data']) assert.match(html, new RegExp(`data-tab="${t}"`));
+  assert.match(html, /id="tab-logistics"/); // 4.5.0: tolta dal menu, sezione e archivio restano (servono alla MAPPA)
   // 4.0.0: PUNTI PERSONALI e ROTTE SALVATE tolti dal menu su richiesta di Lorenzo; le sezioni (e i dati) restano
   for (const t of ['points', 'saved']) { assert.doesNotMatch(html, new RegExp(`data-tab="${t}"`)); assert.match(html, new RegExp(`id="tab-${t}"`)); }
   assert.equal(cleanTitle('<= UNINITIALIZED =>', {}, 'fallback'), 'fallback');

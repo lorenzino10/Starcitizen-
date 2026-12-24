@@ -7,7 +7,7 @@ const SYS = { stanton: 'Stanton', pyro: 'Pyro', nyx: 'Nyx' };
 const pct = (x) => `${(x * 100).toLocaleString('it-IT', { maximumFractionDigits: x < 0.1 ? 1 : 0 })}%`;
 const PREF = 'navcom.mining';
 
-export function initMining({ $, esc, openJob }) {
+export function initMining({ $, esc }) {
   const S = { ore: null, method: '', system: '', place: null, mode: 'ore' };
   try { Object.assign(S, JSON.parse(localStorage.getItem(PREF) ?? '{}')); } catch { /* */ }
   const save = () => { try { localStorage.setItem(PREF, JSON.stringify(S)); } catch { /* */ } };
@@ -76,6 +76,5 @@ export function initMining({ $, esc, openJob }) {
         </tbody></table>`).join('')}`;
   }
 
-  $('mn-missions').onclick = () => openJob?.('mining');
   return { async show() { render(); if (await ensure()) render(); } };
 }

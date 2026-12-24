@@ -3,7 +3,7 @@
 // - tutto il resto dello stesso sito (HTML, JS, CSS, snapshot dati): network-first, con la
 //   copia in cache come riserva quando la rete manca. Le richieste verso altri siti (es. l'API
 //   CitizenHQ per l'aggiornamento live) non vengono toccate.
-const CACHE = 'navcom-v4.3.0';
+const CACHE = 'navcom-v4.4.1';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', 'index.html', 'css/navcom.css', 'js/app.js'])).then(() => self.skipWaiting()));
@@ -20,6 +20,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.includes('/api/')) return; // ponte telemetria: flusso continuo, mai in cache
   if (url.pathname.includes('/vendor/')) {
     e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }

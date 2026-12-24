@@ -12,32 +12,29 @@
 <body>
 <header class="topbar">
   <div class="brand"><span class="logo">◎</span> STAR CITIZEN <b>NAVCOM</b> <small id="version"></small></div>
-  <a class="sys adv" href="hercules/" style="text-decoration:none;color:var(--amber)" title="Programma separato: piano di carico per Crusader Hercules C2/M2/A2">▣ PIANO DI CARICO HERCULES</a>
   <label class="sys adv" title="Sistema dei dati QT, del PIANIFICATORE e dell'ATLANTE. Segue la tua posizione (PLANCIA → DOVE SEI).">SISTEMA
     <select id="system"><option value="stanton">Stanton</option><option value="pyro">Pyro</option><option value="nyx">Nyx</option></select>
   </label>
   <button id="explore-btn" class="foldbtn exbtn" title="ESPLORA: solo la mappa 3D a tutto schermo. Cerchi un pianeta, una luna, una stazione o un punto e vedi cosa trovi: ora locale, temperatura, aria, gravità, pericoli, servizi. Niente missioni. Esc o ✕ per uscire.">🔭 ESPLORA</button>
   <button id="reset-btn" class="foldbtn resetbtn adv" title="Riporta scelte, filtri e layout alle impostazioni di partenza. Chiede conferma, mostra cosa cambia e si può annullare. I tuoi dati non vengono toccati.">⟲ RESET SCELTE</button>
   <button id="layout-fold" class="foldbtn" title="Layout per Honor Magic V5 aperto (schermo interno quasi quadrato, touch): mappa a tutto schermo, pannelli a scomparsa, pulsanti grandi. Premi di nuovo per tornare al layout da PC.">📱 HONOR V5</button>
+  <a id="pair-btn" class="foldbtn pairbtn" href="/abbina" hidden title="Mostra il QR da inquadrare col telefono (Google Authenticator) e l'indirizzo da aprire sul telefono. Funziona solo su questo PC, col ponte avviato dall'icona NAVCOM.">📱 COLLEGA TELEFONO</a>
   <div id="datastatus" class="datastatus">—</div>
 </header>
 
 <nav class="tabs" role="tablist">
   <span class="tabgroup tg-main">
     <button role="tab" data-tab="flight" class="active">🧭 PIANO DI VOLO</button>
-    <button role="tab" data-tab="jobs">📋 MISSIONI</button>
+    <button role="tab" data-tab="live">📡 LIVE</button>
     <button role="tab" data-tab="mining">⛏ MINING</button>
     <button role="tab" data-tab="shop">💰 NEGOZIO</button>
     <button role="tab" data-tab="atlas">🌌 MAPPA</button></span>
   <span class="tabgroup tg-more"><small>ALTRO</small>
-    <button role="tab" data-tab="control">📟 MISSION CONTROL</button>
     <button role="tab" data-tab="home">⌂ PLANCIA</button>
-    <button role="tab" data-tab="logistics">📦 LOGISTICS</button>
     <button role="tab" data-tab="plan">🛰 PIANIFICATORE</button>
     <button role="tab" data-tab="reverse">⌖ RICERCA INVERSA</button>
     <button role="tab" data-tab="route">🧭 DA STAZIONE</button>
     <button role="tab" data-tab="halo">☄ AARON HALO</button>
-    <button role="tab" data-tab="dest">📚 DESTINAZIONI</button>
     <button role="tab" data-tab="db">🗂 DATABASE PUNTI</button>
     <button role="tab" data-tab="data">🗄 DATI</button></span>
   <button id="more-btn" class="morebtn" title="Mostra o nascondi gli strumenti avanzati">☰ ALTRI STRUMENTI</button>
@@ -67,6 +64,7 @@
       <p class="hint">Il drive viene dai file di gioco (C2/M2/A2: Kama di serie). Sosta, discesa, salto e allineamento sono stime tue: cambiale con i tempi che fai davvero. Le città e le basi a terra girano col pianeta: la loro posizione è quella all'orario di arrivo.</p>
     </details>
   </div>
+  <div id="fl-live" class="panel fl-live" hidden></div>
   <datalist id="fl-places"></datalist>
   <div class="fl-cols">
     <div class="panel fl-left">
@@ -92,26 +90,21 @@
       <div class="fl-righth"><h2>PIANO DI VOLO</h2><small id="fl-calc" class="dim"></small><button class="small" id="fl-now" title="Ricalcola con l'ora di adesso">↻ ricalcola adesso</button><button class="small" id="fl-undo" hidden title="Torna indietro di un FATTO">↶ ANNULLA ULTIMO FATTO</button></div>
       <div id="fl-sum"></div>
       <div id="fl-steps"></div>
-      <p class="hint fl-foot">Ordine delle tappe scelto sul tempo totale (quantum, salti, discese, soste). Distanze in linea retta fra le posizioni dei file di gioco. Ostacoli (pianeti sulla rotta) non controllati: se il quantum non aggancia, usa un punto intermedio. Nessuna lettura del gioco: i dati li scrivi tu.</p>
+      <p class="hint fl-foot">Ordine delle tappe scelto sul tempo totale (quantum, salti, discese, soste). Distanze in linea retta fra le posizioni dei file di gioco. Ostacoli (pianeti sulla rotta) non controllati: se il quantum non aggancia, usa un punto intermedio. Con il ponte 📡 LIVE acceso, la partenza e le tappe si aggiornano da sole e i tempi quantum si tarano sui tuoi salti veri.</p>
     </div>
   </div>
 </section>
 
-<section id="tab-jobs" class="tab jb">
-  <div class="panel jb-bar">
-    <input id="jb-q" type="search" placeholder="Cerca fra le missioni: titolo, compagnia, merce, sistema (es. carbon pyro, red wind, bounty)">
-    <div id="jb-sys" class="chips"></div>
-    <select id="jb-legal"><option value="">legali e illegali</option><option value="legali">solo legali</option><option value="illegali">solo illegali</option></select>
-  </div>
-  <div class="panel" id="jb-body"></div>
+<section id="tab-live" class="tab lv">
+  <div id="lv-body"></div>
 </section>
+
 
 <section id="tab-mining" class="tab mn">
   <div class="panel mn-bar">
     <div id="mn-mode" class="chips"></div>
     <div id="mn-method" class="chips"></div>
     <div id="mn-sys" class="chips"></div>
-    <button class="small" id="mn-missions">📋 Missioni di mining</button>
     <span id="mn-meta" class="dim"></span>
   </div>
   <div class="panel" id="mn-body"><p class="hint">Carico i dati di mining…</p></div>
@@ -200,7 +193,7 @@
 </section>
 
 <!-- MISSION CONTROL --------------------------------------------------------->
-<section id="tab-control" class="tab mc3" data-ui="semplice">
+<section id="tab-control" hidden class="removed tab mc3" data-ui="semplice">
   <header id="mc-top" class="mc3-top" aria-label="Posizione, nave e modalità"></header>
   <div id="mc-adv" class="panel mc3-adv" hidden aria-label="Filtri avanzati"></div>
   <nav id="mc-cats" class="mc3-cats" aria-label="Tipo di missione"></nav>
@@ -315,7 +308,7 @@
   </div>
 </section>
 
-<section id="tab-dest" class="tab">
+<section id="tab-dest" hidden class="removed tab">
   <div id="di-banner"></div>
   <div class="di-grid">
     <aside class="panel di-left">
@@ -584,7 +577,7 @@
 
 <!-- DATI ------------------------------------------------------------------->
 <!-- LOGISTICS --------------------------------------------------------------->
-<section id="tab-logistics" class="tab">
+<section id="tab-logistics" hidden class="removed tab">
   <div id="lg-banner"></div>
   <nav class="subtabs" role="tablist">
     <button data-lg="radar" class="active">📡 FREIGHT RADAR</button>

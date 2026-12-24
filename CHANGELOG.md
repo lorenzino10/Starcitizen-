@@ -1,5 +1,52 @@
 # Registro delle modifiche
 
+## 4.4.1-web — pulizia menu
+
+- Tolte su richiesta di Lorenzo: MISSIONI (scheda, codice e test), MISSION CONTROL, LOGISTICS, DESTINAZIONI. Le ultime tre restano solo come archivio dati dietro le quinte: servono a MAPPA, NEGOZIO e PIANO DI VOLO.
+- Tolti i pulsanti che portavano lì (MINING › missioni di mining, NEGOZIO › scheda negozio, MAPPA › scheda/missioni qui).
+
+## 4.4.0-web (2026-12-21): 📡 LIVE, telemetria ufficiale di Star Citizen 5.0 (fase 1)
+- **PONTE TELEMETRIA** (`avvia_telemetria.bat`, cartella `telemetria/`): programma Python sul tuo PC che legge
+  l'**API Telemetry ufficiale** di Star Citizen 5.0 (gRPC su 127.0.0.1:2942, con la passphrase del gioco) e la
+  passa a NAVCOM. **Solo lettura**: non chiama mai i comandi del gioco, niente memoria, niente file del client.
+  Si riconnette da solo, spiega cosa manca (gioco chiuso, telemetria spenta, passphrase sbagliata).
+- **Registro sul PC** (SQLite in `telemetria/dati/`, mai su GitHub): ogni salto quantum (da, verso, distanza,
+  durata, carburante quantum usato, nave, completo o interrotto), ogni luogo visitato, ogni cambio di saldo.
+- **📡 LIVE** (menu principale): dove sei (catena di nomi del gioco abbinata ai luoghi NAVCOM), quantum in corso
+  con ETA e distanza vere, autonomia col consumo misurato sui tuoi salti, contratto tracciato con scadenza,
+  nave (scafo, scudi per faccia), **DIARIO VOLI**.
+- **PIANO DI VOLO con il ponte acceso**: partenza presa da dove sei, nave presa da quella che piloti (stiva e
+  drive di serie), tappa evidenziata quando ci arrivi e **segnata fatta da sola quando riparti in quantum**
+  (ANNULLA sempre disponibile), avviso carburante sul giro, **tempi quantum tarati** sui tuoi salti veri
+  (mediana su almeno 3 salti completi oltre 1 Gm). Tutto disattivabile dalle spunte.
+- **Telefono**: `avvia_telemetria.bat telefono` apre il ponte alla rete di casa. Il ponte serve tutto NAVCOM e
+  chiede un **codice Google Authenticator** (abbinamento col QR solo dal PC, `/abbina`; telefono ricordato 30
+  giorni; 5 tentativi al minuto). Dal PC stesso non serve codice.
+- **Prova senza gioco**: `avvia_telemetria.bat prova` usa un simulatore con un giro Port Tressler → ARC-L1 →
+  Area18 → Everus Harbor → Lorville.
+- **Fase 2, soldi veri**: il **PORTAFOGLIO** si aggiorna da solo col saldo del gioco (badge "📡 dal gioco";
+  i movimenti scritti a mano restano). Ogni movimento ha un **motivo dedotto**: paga del contratto tracciato,
+  rifornimento, riparazione, spesa. In LIVE la sezione **💰 CONTI**: netto e aUEC/ora della sessione e di
+  oggi, barre degli ultimi 7 giorni, contratti pagati con media, spese per motivo. Con il ponte acceso
+  INCASSA nel PIANO DI VOLO non somma più la paga una seconda volta.
+- **Fase 3**: LIVE diviso in schede (SITUAZIONE, PLANCIA, CONTI, DIARIO, ALLARMI, SCATOLA NERA, LAG, CARRIERA).
+  - **🚀 PLANCIA**: ologramma 3D (WebGL2) con lo scafo colorato dalla salute, guscio scudi a 4 facce, lampo
+    rosso quando ti colpiscono, 10 spie, alimentazione, assistenze. Il modello è l'ologramma ufficiale RSI
+    (OpenCTM) che il ponte scarica **sul tuo PC** in `telemetria/cache/modelli` (mai nel repository);
+    altrimenti una sagoma generica. Decoder OpenCTM/LZMA di Juan Mellado (MIT) in `web/vendor/openctm-js`.
+  - **Tasti comando** (luci, porte, carrello, limitatore, ping...): spenti di serie. Si accendono solo con
+    `avvia_telemetria.bat comandi` e "Game Telemetry Actions" nel gioco. Un tuo clic = un'azione; scudi e
+    motori vanno premuti due volte. Gli allarmi non mandano mai comandi.
+  - **🔔 ALLARMI** a voce (italiano) e con suono: scudo per faccia, scafo, colpi, missili, carburante,
+    autonomia del piano, CrimeStat, armistizio, arrivo del quantum, scadenza del contratto. Gruppi spegnibili.
+  - **⬛ SCATOLA NERA**: il ponte tiene sempre gli ultimi 2 minuti (2 campioni al secondo) e li salva quando
+    muori, finisci a terra o la nave crolla; grafico scafo/scudi/velocità con colpi ed eventi.
+  - **📶 LAG**: FPS tuoi e del server, ping, pacchetti persi, GPU/CPU; dice se è colpa del server, della rete o del PC.
+  - **🏆 CARRIERA**: ore, salti, Gm, guadagni, luoghi e rotte più fatte, giornata migliore.
+  - Ponte: CORS con credenziali sistemato (dal sito pubblicato le richieste al ponte venivano bloccate).
+- Limiti del gioco: niente coordinate XYZ, solo il contratto tracciato, niente cargo in SCU, una sola
+  percentuale di scafo. Schema `sc.game.telemetry.v1` dell'SDK 5.0.0: a ogni patch può cambiare.
+
 ## 4.3.0-web (2026-12-21): IMPORTA DA FOTO, PORTAFOGLIO, NEGOZIO
 - **📷 DA FOTO** nel PIANO DI VOLO: trascini, scegli o incolli le foto dei contratti, anche fatte col telefono
   al monitor. NAVCOM legge merce, SCU, consegna, ritiri e paga, li abbina ai luoghi dei file di gioco e ti mostra
