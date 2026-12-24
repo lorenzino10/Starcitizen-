@@ -1127,3 +1127,7 @@ body.lv-cockpit .lv-state { display: none; }
 .lv-all { margin-top: 14px; } .lv-all summary { cursor: pointer; font-weight: 700; letter-spacing: .1em; color: var(--lg, #35e6b4); padding: 8px 0; }
 .lv-all h4 { margin: 12px 0 6px; text-transform: uppercase; letter-spacing: .12em; font-size: .75rem; color: var(--dim); }
 .lv-raw { display: block; font-size: .6rem; opacity: .6; font-family: 'DejaVu Sans Mono', monospace; letter-spacing: 0; text-transform: none; margin-top: 2px; overflow-wrap: anywhere; }
+
+/* 4.5.0: schede tolte dal menu e i loro pulsanti di collegamento */
+.tab.removed { display: none !important; }
+#at-c-di, #at-c-mcda, #at-c-mcto, #ex-full { display: none !important; }

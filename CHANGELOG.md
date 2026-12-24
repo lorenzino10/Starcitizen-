@@ -1,5 +1,10 @@
 # Registro delle modifiche
 
+## 4.4.1-web — pulizia menu
+
+- Tolte su richiesta di Lorenzo: MISSIONI (scheda, codice e test), MISSION CONTROL, LOGISTICS, DESTINAZIONI. Le ultime tre restano solo come archivio dati dietro le quinte: servono a MAPPA, NEGOZIO e PIANO DI VOLO.
+- Tolti i pulsanti che portavano lì (MINING › missioni di mining, NEGOZIO › scheda negozio, MAPPA › scheda/missioni qui).
+
 ## 4.4.0-web (2026-12-21): 📡 LIVE, telemetria ufficiale di Star Citizen 5.0 (fase 1)
 - **PONTE TELEMETRIA** (`avvia_telemetria.bat`, cartella `telemetria/`): programma Python sul tuo PC che legge
   l'**API Telemetry ufficiale** di Star Citizen 5.0 (gRPC su 127.0.0.1:2942, con la passphrase del gioco) e la

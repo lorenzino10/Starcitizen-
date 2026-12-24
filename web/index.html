@@ -26,19 +26,15 @@
   <span class="tabgroup tg-main">
     <button role="tab" data-tab="flight" class="active">🧭 PIANO DI VOLO</button>
     <button role="tab" data-tab="live">📡 LIVE</button>
-    <button role="tab" data-tab="jobs">📋 MISSIONI</button>
     <button role="tab" data-tab="mining">⛏ MINING</button>
     <button role="tab" data-tab="shop">💰 NEGOZIO</button>
     <button role="tab" data-tab="atlas">🌌 MAPPA</button></span>
   <span class="tabgroup tg-more"><small>ALTRO</small>
-    <button role="tab" data-tab="control">📟 MISSION CONTROL</button>
     <button role="tab" data-tab="home">⌂ PLANCIA</button>
-    <button role="tab" data-tab="logistics">📦 LOGISTICS</button>
     <button role="tab" data-tab="plan">🛰 PIANIFICATORE</button>
     <button role="tab" data-tab="reverse">⌖ RICERCA INVERSA</button>
     <button role="tab" data-tab="route">🧭 DA STAZIONE</button>
     <button role="tab" data-tab="halo">☄ AARON HALO</button>
-    <button role="tab" data-tab="dest">📚 DESTINAZIONI</button>
     <button role="tab" data-tab="db">🗂 DATABASE PUNTI</button>
     <button role="tab" data-tab="data">🗄 DATI</button></span>
   <button id="more-btn" class="morebtn" title="Mostra o nascondi gli strumenti avanzati">☰ ALTRI STRUMENTI</button>
@@ -103,21 +99,12 @@
   <div id="lv-body"></div>
 </section>
 
-<section id="tab-jobs" class="tab jb">
-  <div class="panel jb-bar">
-    <input id="jb-q" type="search" placeholder="Cerca fra le missioni: titolo, compagnia, merce, sistema (es. carbon pyro, red wind, bounty)">
-    <div id="jb-sys" class="chips"></div>
-    <select id="jb-legal"><option value="">legali e illegali</option><option value="legali">solo legali</option><option value="illegali">solo illegali</option></select>
-  </div>
-  <div class="panel" id="jb-body"></div>
-</section>
 
 <section id="tab-mining" class="tab mn">
   <div class="panel mn-bar">
     <div id="mn-mode" class="chips"></div>
     <div id="mn-method" class="chips"></div>
     <div id="mn-sys" class="chips"></div>
-    <button class="small" id="mn-missions">📋 Missioni di mining</button>
     <span id="mn-meta" class="dim"></span>
   </div>
   <div class="panel" id="mn-body"><p class="hint">Carico i dati di mining…</p></div>
@@ -206,7 +193,7 @@
 </section>
 
 <!-- MISSION CONTROL --------------------------------------------------------->
-<section id="tab-control" class="tab mc3" data-ui="semplice">
+<section id="tab-control" hidden class="removed tab mc3" data-ui="semplice">
   <header id="mc-top" class="mc3-top" aria-label="Posizione, nave e modalità"></header>
   <div id="mc-adv" class="panel mc3-adv" hidden aria-label="Filtri avanzati"></div>
   <nav id="mc-cats" class="mc3-cats" aria-label="Tipo di missione"></nav>
@@ -321,7 +308,7 @@
   </div>
 </section>
 
-<section id="tab-dest" class="tab">
+<section id="tab-dest" hidden class="removed tab">
   <div id="di-banner"></div>
   <div class="di-grid">
     <aside class="panel di-left">
@@ -590,7 +577,7 @@
 
 <!-- DATI ------------------------------------------------------------------->
 <!-- LOGISTICS --------------------------------------------------------------->
-<section id="tab-logistics" class="tab">
+<section id="tab-logistics" hidden class="removed tab">
   <div id="lg-banner"></div>
   <nav class="subtabs" role="tablist">
     <button data-lg="radar" class="active">📡 FREIGHT RADAR</button>

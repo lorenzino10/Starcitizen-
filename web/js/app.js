@@ -22,14 +22,13 @@ import { initControl } from './ui-control.js';
 import { initFlight } from './ui-flight.js';
 import { initLive } from './ui-live.js';
 import { createLive } from './live/client.js';
-import { initJobs } from './ui-jobs.js';
 import { initMining } from './ui-mining.js';
 import { initShop } from './ui-shop.js';
 import { HomeState } from './home/state.js';
 import { RESET_GROUPS, NEVER_TOUCHED, applyReset, undoReset, lastUndo } from './home/reset.js';
 
-const VERSION = '4.4.0-web';
-const CACHE_NAME = 'navcom-v4.4.0'; // deve coincidere con CACHE in sw.js
+const VERSION = '4.4.1-web';
+const CACHE_NAME = 'navcom-v4.4.1'; // deve coincidere con CACHE in sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = { [STATUS.VERIFIED]: '🟢', [STATUS.DATA]: '🔵', [STATUS.THEORETICAL]: '🟠' };
@@ -58,7 +57,6 @@ let logisticsApi = null;
 let flight = null;
 let live = null;
 let liveUi = null;
-let jobs = null;
 let mining = null;
 let shop = null;
 
@@ -661,7 +659,10 @@ function bind() {
   $('s-margin').oninput = () => { settings.margin = +$('s-margin').value; $('s-margin-val').textContent = settings.margin; saveSettings(); };
 }
 
+const REMOVED_TABS = new Set(['jobs', 'control', 'logistics', 'dest']);
 function showTab(name) {
+  // 4.5.0: MISSIONI, MISSION CONTROL, LOGISTICS e DESTINAZIONI tolte dal menu (i dati restano: servono a MAPPA, NEGOZIO e PIANO DI VOLO)
+  if (REMOVED_TABS.has(name)) return;
   document.querySelectorAll('.tabs button[data-tab]').forEach((x) => x.classList.toggle('active', x.dataset.tab === name));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${name}`));
   window.dispatchEvent(new Event('resize'));
@@ -670,7 +671,6 @@ function showTab(name) {
   if (name === 'home') home?.show();
   if (name === 'control') control?.show();
   if (name === 'flight') flight?.show();
-  if (name === 'jobs') jobs?.show();
   if (name === 'mining') mining?.show();
   if (name === 'shop') shop?.show();
   if (name === 'live') liveUi?.show();
@@ -749,11 +749,9 @@ async function main() {
         $, esc, store, VERSION, ensureSystemData, navOptions: () => navOptions(settings), logistics,
         pointsDb: () => pointsUi?.db ?? null,
         planTo: (pt) => planner.planToPoint(pt),
-        openDestination: (id) => dest?.open(id),
         destIndex: async () => { if (!dest) return null; await dest.ensure(); return dest.index(); },
         onSelect: (id) => dest?.follow(id),
         onSystem: (sys) => { if (sys !== system) switchSystem(sys); },
-        missionsAt: (id, relation) => control?.open({ placeId: id, relation, scope: 'luogo' }),
         setExplore: (on) => setExplore(on),
       });
       atlas?.system?.(system); // stesso sistema del selettore in alto
@@ -792,13 +790,10 @@ async function main() {
     liveUi = initLive({ $, esc, live, geo: () => atlas?.geo?.() ?? null, flight });
   } catch (e) { console.error(e); $('lv-body').innerHTML = `<p class="err">LIVE non avviato: ${esc(e.message)}</p>`; }
   try {
-    jobs = initJobs({ $, esc, missionDb: () => home?.missionDb?.() ?? Promise.resolve(null), geo: () => atlas?.geo?.() ?? null, openMining: () => showTab('mining') });
-  } catch (e) { console.error(e); $('jb-body').innerHTML = `<p class="err">MISSIONI non avviate: ${esc(e.message)}</p>`; }
-  try {
-    mining = initMining({ $, esc, openJob: (id) => { jobs?.openJob(id); showTab('jobs'); } });
+    mining = initMining({ $, esc });
   } catch (e) { console.error(e); $('mn-body').innerHTML = `<p class="err">MINING non avviato: ${esc(e.message)}</p>`; }
   try {
-    shop = initShop({ $, esc, dest: () => dest, openShopTerminal: (id) => dest?.openShop(id) });
+    shop = initShop({ $, esc, dest: () => dest });
   } catch (e) { console.error(e); $('sh-list').innerHTML = `<p class="err">NEGOZIO non avviato: ${esc(e.message)}</p>`; }
   let moreSaved = false; try { moreSaved = localStorage.getItem('navcom.more') === '1'; } catch { /* */ }
   setMore(moreSaved, false);
