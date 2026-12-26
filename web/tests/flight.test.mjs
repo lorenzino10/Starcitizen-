@@ -135,3 +135,53 @@ test('stiva libera: senza limite non scarica a metà giro, il carico può supera
   assert.equal(r.deliveries, 1);
   assert.equal(r.maxHold, 180);
 });
+
+// 4.4.0: SCARICO AUTOMATICO (soglia sotto la stiva)
+import { fullAt } from '../js/flight/route.js';
+
+test('fullAt: percentuale della stiva per difetto, 100% = stiva', () => {
+  assert.equal(fullAt(2200, 90), 1980);
+  assert.equal(fullAt(2200, 100), 2200);
+  assert.equal(fullAt(400, 85), 340);
+  assert.equal(fullAt(Infinity, 90), Infinity);
+});
+
+test('Ironclad 2200: 3 ritiri e sei a 2000 (oltre il 90%) → vai a scaricare prima del 4°', () => {
+  const contracts = [C('c1', 2600, [{ id: 'A', scu: 700 }, { id: 'B', scu: 700 }, { id: 'C', scu: 600 }, { id: 'HOME', scu: 600 }])];
+  const r = planFlight({ start: 'HOME', cap: 2200, full: fullAt(2200, 90), contracts, places });
+  assert.ok(!r.error, r.error);
+  const mid = r.steps.find((s) => s.reason === 'full');
+  assert.ok(mid, 'deve esserci una tappa VAI A SCARICARE');
+  assert.equal(mid.place, 'DEST');
+  assert.ok(mid.holdBefore >= 1980 && mid.holdBefore <= 2200);
+  assert.ok(r.steps.every((s) => s.holdAfter <= 2200));
+  assert.equal(r.unloadStops, 1);
+  assert.equal(r.steps.reduce((n, s) => n + s.unload.reduce((m, x) => m + x.scu, 0), 0), 2600);
+});
+
+test('senza soglia (100%) si riempie fino alla stiva; con 90% si scarica prima', () => {
+  const contracts = [C('c1', 2150, [{ id: 'A', scu: 1000 }, { id: 'B', scu: 1000 }, { id: 'C', scu: 150 }])];
+  const r100 = planFlight({ start: 'HOME', cap: 2200, full: 2200, contracts, places });
+  assert.equal(r100.deliveries, 1);
+  assert.equal(r100.unloadStops, 0);
+  const r90 = planFlight({ start: 'HOME', cap: 2200, full: 1980, contracts, places });
+  assert.equal(r90.deliveries, 2);
+  assert.equal(r90.steps.find((s) => s.reason)?.reason, 'full');
+});
+
+test('merce gia\' a bordo oltre la soglia: la prima tappa e\' lo scarico', () => {
+  const contracts = [C('c1', 2400, [{ id: 'A', loaded: 2000 }, { id: 'B', scu: 400 }])];
+  const r = planFlight({ start: 'C', cap: 2200, full: 1980, contracts, places });
+  assert.equal(r.steps[0].place, 'DEST');
+  assert.equal(r.steps[0].reason, 'full');
+  assert.equal(r.steps[0].holdBefore, 2000);
+});
+
+test('store: lo scarico automatico si accende una volta sui piani salvati prima del 4.4.0', async () => {
+  const { loadFlight } = await import('../js/flight/store.js');
+  const mem = { v: JSON.stringify({ contracts: [], capLimit: false }), getItem() { return this.v; }, setItem(_, v) { this.v = v; } };
+  const s = loadFlight(mem);
+  assert.equal(s.capLimit, true); assert.equal(s.fullPct, 90);
+  const mem2 = { v: JSON.stringify({ contracts: [], capLimit: false, unloadV: 1 }), getItem() { return this.v; } };
+  assert.equal(loadFlight(mem2).capLimit, false);
+});
