@@ -26,8 +26,8 @@ import { initShop } from './ui-shop.js';
 import { HomeState } from './home/state.js';
 import { RESET_GROUPS, NEVER_TOUCHED, applyReset, undoReset, lastUndo } from './home/reset.js';
 
-const VERSION = '4.4.0-web';
-const CACHE_NAME = 'navcom-v4.4.0'; // deve coincidere con CACHE in sw.js
+const VERSION = '4.5.0-web';
+const CACHE_NAME = 'navcom-v4.5.0'; // deve coincidere con CACHE in sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = { [STATUS.VERIFIED]: '🟢', [STATUS.DATA]: '🔵', [STATUS.THEORETICAL]: '🟠' };

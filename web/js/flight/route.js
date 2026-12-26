@@ -9,13 +9,21 @@
 //  - Scarico automatico (4.4.0): con `full` (SCU, sotto la stiva) appena il carico arriva a quella soglia
 //    si va a scaricare prima del ritiro successivo, anche se ci starebbe ancora qualcosa. Le tappe di scarico
 //    a meta' giro hanno reason = 'full' (soglia raggiunta) o 'room' (il prossimo ritiro non entra).
+//  - Casse (4.5.0): con la "cassa max" del contratto e una nave con griglie note (cargo.js) il controllo
+//    "ci sta?" conta le casse, non solo gli SCU (Ironclad: al massimo 54 casse da 32 = 1.728 SCU).
+//    A parita' quasi esatta di tempo vince l'ordine che carica prima le casse grandi (BIG_LATE_*).
 //  - SCU per singolo ritiro: il contratto in gioco mostra solo il totale. Se non lo scrivi tu,
 //    il totale non assegnato si divide in parti uguali fra i ritiri e la quantita' e' marcata "stima".
 //  - Distanze in linea retta fra le posizioni statiche dei file di gioco (metri, frame del sistema).
 //    Cambio di sistema: si passa dalla stazione gateway (stazione "<Sistema> Gateway") e si conta il salto.
 //    Ostacoli (pianeti sulla traiettoria) NON verificati: il PIANIFICATORE resta lo strumento per la tratta singola.
 
-export const JUMP_COST_M = 30e9; // penalita' di un salto, in metri equivalenti (solo per l'ordinamento)
+import { boxesOf, addBoxes, packCheck } from './cargo.js';
+
+export const JUMP_COST_M = 30e9;
+// casse da 32/24 caricate sopra casse piu' piccole dello stesso giro: piccola penalita', decide solo a quasi parita'
+export const BIG_LATE_S = 20; // secondi per cassa (piano sul tempo)
+export const BIG_LATE_M = 0.5e9; // metri equivalenti per cassa (piano sulla distanza) // penalita' di un salto, in metri equivalenti (solo per l'ordinamento)
 const SYS_LABEL = { stanton: 'Stanton', pyro: 'Pyro', nyx: 'Nyx' };
 
 const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -71,11 +79,11 @@ export function buildTasks(contracts) {
     pk.forEach((p, i) => {
       const loaded = num(p.loaded);
       if (loaded != null) {
-        if (!p.delivered && loaded > 0) onboard.push({ contract: c.id, pickupIdx: i, place: p.id, dest: c.dest.id, commodity: c.commodity, scu: loaded, estimated: false });
+        if (!p.delivered && loaded > 0) onboard.push({ contract: c.id, pickupIdx: i, place: p.id, dest: c.dest.id, commodity: c.commodity, scu: loaded, estimated: false, box: num(c.maxBox) });
         return;
       }
       const s = num(p.scu);
-      tasks.push({ contract: c.id, pickupIdx: i, place: p.id, dest: c.dest.id, commodity: c.commodity, scu: s ?? (base + (extra-- > 0 ? 1 : 0)), estimated: s == null });
+      tasks.push({ contract: c.id, pickupIdx: i, place: p.id, dest: c.dest.id, commodity: c.commodity, scu: s ?? (base + (extra-- > 0 ? 1 : 0)), estimated: s == null, box: num(c.maxBox) });
     });
   }
   return { tasks, onboard };
@@ -86,13 +94,30 @@ function num(x) { return x === '' || x == null || !Number.isFinite(+x) ? null : 
  * Simula un ordine di visita dei luoghi di ritiro e restituisce le tappe.
  * @param order array di id luogo (ritiri), ciascuno una volta
  */
-export function simulate(order, { start, cap, full = cap, tasks, onboard = [], placeById, places, tm = null, t0 = 0 }) {
-  const steps = []; let cur = start ?? null; let total = 0; let jumps = 0; let cost = 0;
+/** Le merci `list` stanno in stiva? Solo SCU, oppure casse nelle griglie se la nave e' nota (grid). */
+export function fitsHold(list, cap, grid = null) {
+  let scu = 0; for (const x of list) scu += x.scu;
+  if (scu > cap + 1e-9) return false;
+  if (!grid) return true;
+  let counts = {}; let sizeless = 0;
+  for (const x of list) { if (x.box) counts = addBoxes(counts, boxesOf(x.scu, x.box)); else sizeless += x.scu; }
+  return packCheck(grid, counts, sizeless).fits;
+}
+
+export function simulate(order, { start, cap, full = cap, grid = null, tasks, onboard = [], placeById, places, tm = null, t0 = 0 }) {
+  const steps = []; let cur = start ?? null; let total = 0; let jumps = 0; let cost = 0; let bigLate = 0;
   let clock = t0; // ms: con il modello dei tempi (tm) il costo e' in secondi, altrimenti in metri
   let hold = onboard.map((x) => ({ ...x }));
   const left = new Map();
   for (const t of tasks) { if (!left.has(t.place)) left.set(t.place, []); left.get(t.place).push({ ...t }); }
   const load = () => hold.reduce((n, x) => n + x.scu, 0);
+  const fits = (list) => fitsHold(list, cap, grid);
+  const bigCount = (list) => list.reduce((n, x) => { if (!x.box || x.box < 24) return n; const b = boxesOf(x.scu, x.box); return n + (b[32] ?? 0) + (b[24] ?? 0); }, 0);
+  const putIn = (st, list) => {
+    // casse grandi sopra casse piccole gia' caricate in questo giro: si puo', ma e' peggio da sistemare
+    if (hold.some((x) => x.box && x.box < 24)) { const k = bigCount(list); bigLate += k; cost += k * (tm ? BIG_LATE_S : BIG_LATE_M); }
+    st.load.push(...list); hold.push(...list);
+  };
   const travel = (to) => {
     const p = placeById(to);
     const last = steps[steps.length - 1];
@@ -137,30 +162,34 @@ export function simulate(order, { start, cap, full = cap, tasks, onboard = [], p
     // soglia di scarico raggiunta: prima si svuota, poi si torna a caricare
     if (rest.length && load() > 0 && load() >= full - 1e-9 && !deliverRun('full')) return null;
     while (rest.length && guard++ < 50) {
-      const need = rest.reduce((n, x) => n + x.scu, 0);
-      const free = cap - load();
-      if (need <= free + 1e-9) {
+      if (fits([...hold, ...rest])) {
         const st = travel(pid); if (!st) return null;
         unloadHere(st);
-        st.load.push(...rest); hold.push(...rest); rest = []; st.holdAfter = load();
+        putIn(st, rest); rest = []; st.holdAfter = load();
       } else if (load() > 0) {
         if (!deliverRun('room')) return null;
       } else {
         // stiva vuota e roba piu' grande della stiva: carico fino al pieno, consegno, torno
         const st = travel(pid); if (!st) return null;
-        let room = cap; const take = []; const keep = [];
+        const take = []; const keep = [];
         for (const x of rest) {
-          if (room <= 0) { keep.push(x); continue; }
-          if (x.scu <= room) { take.push(x); room -= x.scu; } else { take.push({ ...x, scu: room, partial: true }); keep.push({ ...x, scu: x.scu - room }); room = 0; }
+          if (keep.length) { keep.push(x); continue; }
+          if (fits([...take, x])) { take.push(x); continue; }
+          // quanto ne entra di questa merce (ricerca binaria sugli SCU interi)
+          let lo = 0, hi = Math.floor(x.scu);
+          while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (fits([...take, { ...x, scu: mid }])) lo = mid; else hi = mid - 1; }
+          if (lo > 0) take.push({ ...x, scu: lo, partial: true });
+          keep.push({ ...x, scu: x.scu - lo });
         }
-        st.load.push(...take); hold.push(...take); st.holdAfter = load(); rest = keep;
+        if (!take.length) return null; // non entra nemmeno una cassa
+        putIn(st, take); st.holdAfter = load(); rest = keep;
         if (!deliverRun('room')) return null;
       }
     }
     if (rest.length) return null;
   }
   if (!deliverRun()) return null;
-  return { steps, meters: total, jumps, cost, seconds: tm ? (clock - t0) / 1000 : null, end: tm ? clock : null, maxHold: Math.max(0, ...steps.map((s) => Math.max(s.holdAfter, s.holdAfter + s.unload.reduce((n, x) => n + x.scu, 0) - s.load.reduce((n, x) => n + x.scu, 0)))) };
+  return { steps, meters: total, jumps, cost, bigLate, seconds: tm ? (clock - t0) / 1000 : null, end: tm ? clock : null, maxHold: Math.max(0, ...steps.map((s) => Math.max(s.holdAfter, s.holdAfter + s.unload.reduce((n, x) => n + x.scu, 0) - s.load.reduce((n, x) => n + x.scu, 0)))) };
 }
 
 /** Soglia di scarico in SCU: pct (1-100) della stiva, arrotondata per difetto. */
@@ -174,7 +203,7 @@ export function fullAt(cap, pct = 100) {
  * Ottimizza l'ordine dei ritiri: vicino piu' vicino da piu' partenze + 2-opt + spostamento singolo.
  * Deterministico (nessun numero casuale). Restituisce il miglior risultato di simulate() o un errore.
  */
-export function planFlight({ start = null, cap, full = cap, contracts, places, tm = null, t0 = Date.now() }) {
+export function planFlight({ start = null, cap, full = cap, grid = null, contracts, places, tm = null, t0 = Date.now() }) {
   const byId = new Map(places.map((p) => [p.id, p]));
   const placeById = (id) => byId.get(id) ?? null;
   const problems = [];
@@ -188,7 +217,7 @@ export function planFlight({ start = null, cap, full = cap, contracts, places, t
   const { tasks, onboard } = buildTasks(contracts);
   const startPlace = start ? placeById(start) : null;
   const ids = [...new Set(tasks.map((t) => t.place))];
-  const ctx = { start: startPlace, cap, full: Math.min(full ?? cap, cap), tasks, onboard, placeById, places, tm, t0 };
+  const ctx = { start: startPlace, cap, full: Math.min(full ?? cap, cap), grid, tasks, onboard, placeById, places, tm, t0 };
   if (!ids.length && !onboard.length) return { error: 'Niente da caricare: aggiungi un contratto.' };
   const run = (o) => simulate(o, ctx);
   const better = (a, b) => a && (!b || a.cost < b.cost - (tm ? 0.5 : 1));
@@ -230,7 +259,8 @@ export function planFlight({ start = null, cap, full = cap, contracts, places, t
   if (!best) return { error: 'Nessun percorso possibile con questi dati (manca un gateway fra i sistemi?).' };
   const totalScu = tasks.reduce((n, t) => n + t.scu, 0) + onboard.reduce((n, t) => n + t.scu, 0);
   const deliveries = best.steps.filter((s) => s.unload.length).length;
-  return { ...best, order: bestOrder, totalScu, deliveries, estimated: tasks.some((t) => t.estimated), cap, full: ctx.full, unloadStops: best.steps.filter((s) => s.reason).length, start: startPlace?.id ?? null, byTime: !!tm, t0, tm };
+  const boxed = [...tasks, ...onboard].filter((t) => t.box);
+  return { ...best, order: bestOrder, totalScu, deliveries, boxed: boxed.length > 0, unboxed: [...tasks, ...onboard].length - boxed.length, grid, estimated: tasks.some((t) => t.estimated), cap, full: ctx.full, unloadStops: best.steps.filter((s) => s.reason).length, start: startPlace?.id ?? null, byTime: !!tm, t0, tm };
 }
 
 /** Distanza leggibile: Gm sopra il milione di km, altrimenti km (stesso stile dell'HUD). */

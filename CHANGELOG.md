@@ -1,5 +1,19 @@
 # Registro delle modifiche
 
+## 4.5.0-web (2026-12-26): CASSE DA 32 e Ironclad
+- **Cassa più grande** per ogni contratto (modulo ✎ e IMPORTA DA FOTO: 32 "mega", 24, 16, 8, 4, 2, 1, oppure
+  "non so"). Dalla foto si legge solo se il testo la scrive ("contenitori fino a 32 SCU").
+- **Le casse contano**: con la Drake Ironclad il piano controlla che le casse entrino davvero nelle griglie dei
+  file di gioco (davanti 2 × 7,5×25×7,5 m da 720 SCU, dietro 2 × 7,5×12,5×7,5 m da 360, 5 secure da 8). La
+  cassa da 32 è lunga 10 m e va solo per il lungo: ne entrano al massimo **54 (1.728 SCU, non 2.200)**. Se non
+  ci stanno, il piano ti manda a scaricare prima. Stesso controllo per la C2 (20 casse da 32).
+- **Ordine**: resta il giro più veloce con meno fermate (un luogo si visita una volta per tutti i contratti).
+  A parità quasi esatta vince l'ordine che carica **prima le casse da 32**; a ogni fermata le casse grandi sono
+  in cima all'elenco, con le casse stimate di ogni ritiro.
+- **Drake Ironclad** è la nave di partenza (anche sui piani già salvati, una volta sola: poi resta la tua scelta).
+  Se scrivi in STIVA un numero diverso da 2.200 (carico oltre la griglia) le griglie non si usano e contano solo
+  gli SCU.
+
 ## 4.4.0-web (2026-12-26): SCARICO AUTOMATICO a stiva piena
 - **Scarico automatico** nel PIANO DI VOLO (prende il posto di "rispetta la stiva"): quando a bordo arrivi alla
   soglia scelta (stiva piena, 95%, **90%** di serie, 85, 80, 75%) o il prossimo ritiro non entra, il piano ti

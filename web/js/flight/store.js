@@ -4,7 +4,8 @@
 const KEY = 'navcom.flight.v1';
 const UNDO_MAX = 30;
 
-export const emptyFlight = () => ({ start: null, ship: { name: 'Crusader C2 Hercules Starlifter', cap: 696 }, capLimit: true, fullPct: 90, unloadV: 1, contracts: [], history: [] });
+export const DEFAULT_SHIP = { name: 'Drake Ironclad', cap: 2200 };
+export const emptyFlight = () => ({ start: null, ship: { ...DEFAULT_SHIP }, capLimit: true, fullPct: 90, unloadV: 2, contracts: [], history: [] });
 export const FULL_PCTS = [100, 95, 90, 85, 80, 75];
 
 export function loadFlight(storage = globalThis.localStorage) {
@@ -13,7 +14,13 @@ export function loadFlight(storage = globalThis.localStorage) {
     if (s && Array.isArray(s.contracts)) {
       const out = { ...emptyFlight(), ...s, history: Array.isArray(s.history) ? s.history : [] };
       // 4.4.0: scarico automatico acceso una volta per tutti (richiesta del 26/12); poi resta la tua scelta
-      if (s.unloadV !== 1) { out.capLimit = true; out.fullPct = 90; out.unloadV = 1; }
+      if (!(s.unloadV >= 1)) { out.capLimit = true; out.fullPct = 90; }
+      // 4.5.0: nave di partenza Drake Ironclad una volta per tutti (richiesta del 26/12); poi resta la tua scelta
+      if (!(s.unloadV >= 2)) {
+        out.ship = { ...DEFAULT_SHIP };
+        if (out.timing && !out.timing.driveSetByUser) { const { drive, ...t } = out.timing; out.timing = t; }
+      }
+      out.unloadV = 2;
       return out;
     }
   } catch { /* stato rovinato: si riparte vuoti */ }

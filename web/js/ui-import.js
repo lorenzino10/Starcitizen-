@@ -156,7 +156,8 @@ export function initImport({ $, esc, places, resolve, existing, add, newId, isAc
       <div class="fl-f-lab">Ritiri</div>
       <div class="fl-prop-picks">${p.pickups.map((q) => `<div class="fl-pick"><input class="fl-pk-name" list="fl-places" value="${esc(q.name)}"${bad(!q.id || !q.sure)}><input class="fl-pk-scu" type="number" min="1" step="1" placeholder="SCU ?" value="${q.scu ?? ''}"><button type="button" class="small" data-rm>✕</button></div>`).join('')}</div>
       <button type="button" class="small" data-addpick>＋ ritiro</button>
-      <label>Paga in aUEC <input name="pay" type="number" min="0" step="1" value="${p.reward ?? ''}"${bad(p.rewardDoubt)}></label>${p.rewardNote ? `<small class="dim">${esc(p.rewardNote)}</small>` : ''}
+      <div class="fl-f2"><label>Cassa più grande <select name="box">${'<option value="">non so</option><option value="32">32 (mega)</option><option value="24">24</option><option value="16">16</option><option value="8">8</option><option value="4">4</option><option value="2">2</option><option value="1">1</option>'.replace(`value="${p.maxBox ?? ''}"`, `value="${p.maxBox ?? ''}" selected`)}</select></label>
+      <label>Paga in aUEC <input name="pay" type="number" min="0" step="1" value="${p.reward ?? ''}"${bad(p.rewardDoubt)}></label></div>${p.rewardNote ? `<small class="dim">${esc(p.rewardNote)}</small>` : ''}
       ${p.issues.length ? `<ul class="fl-issues">${p.issues.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p class="ok fl-okread">✓ Letto tutto: controlla e aggiungi.</p>'}
       ${dup ? `<p class="fl-warn">Sembra già nel piano: ${esc(dup.label)} → ${esc(dup.dest?.name ?? '')}.</p>` : ''}
       <p class="err fl-prop-msg"></p>
@@ -201,7 +202,7 @@ export function initImport({ $, esc, places, resolve, existing, add, newId, isAc
     }
     const known = pickups.reduce((n, q) => n + (q.scu ?? 0), 0);
     if (known > total) return msg(`Gli SCU dei ritiri (${known}) superano il totale (${total}).`);
-    add([{ id: newId(), label: `${commodity} ${total}`, commodity, totalScu: total, reward: +f.pay.value || null, dest: { id: d.id, name: d.name }, pickups, source: 'foto' }]);
+    add([{ id: newId(), label: `${commodity} ${total}`, commodity, totalScu: total, reward: +f.pay.value || null, maxBox: +f.box.value || null, dest: { id: d.id, name: d.name }, pickups, source: 'foto' }]);
     x.p = { ...p, commodity, totalScu: total, dest: { ...p.dest, name: d.name } };
     x.added = true; render();
   }
