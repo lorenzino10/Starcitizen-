@@ -26,6 +26,12 @@ export function initImport({ $, esc, places, resolve, existing, add, newId, isAc
 
   box.innerHTML = `
     <div class="fl-imp-h"><h3>📷 IMPORTA DA FOTO</h3><button type="button" class="small" id="fl-imp-x" title="Chiudi">✕</button></div>
+    <div class="fl-imp-ship">
+      <div class="row wrap"><label class="fl-tl fl-shipl">CON CHE NAVE? <input id="fl-i-ship" list="fl-ships" placeholder="scegli o scrivi (es. Drake Ironclad)"></label>
+        <label class="fl-tl fl-capl">STIVA <input id="fl-i-cap" type="number" min="1" step="1"> SCU</label>
+        <span class="fl-tl fl-lim"><label><input type="checkbox" id="fl-i-limit"> scarico automatico</label> al <select id="fl-i-pct"></select></span></div>
+      <p class="hint" id="fl-i-note"></p>
+    </div>
     <label class="fl-drop" id="fl-drop" tabindex="0">
       <b>📷 Fai la foto del contratto o scegli le foto</b>
       <span>Avvicinati: inquadra <b>OBIETTIVI PRIMARI</b> e <b>Pagamento</b>, testo grande e dritto, senza riflessi. Se non entra tutto, fai più foto: si uniscono.</span>

@@ -54,7 +54,7 @@
     <label class="fl-tl fl-shipl">NAVE <input id="fl-ship" list="fl-ships" placeholder="scegli o scrivi (es. Anvil Liberator)"></label>
     <datalist id="fl-ships"></datalist>
     <label class="fl-tl fl-capl">STIVA <input id="fl-cap" type="number" min="1" step="1"> SCU</label>
-    <label class="fl-tl fl-lim" title="Spento (di serie): l'ordine delle soste non dipende dalla stiva, ti avviso solo se superi il limite. Acceso: il piano scarica a metà giro quando la stiva è piena."><input type="checkbox" id="fl-limit"> rispetta la stiva</label>
+    <span class="fl-tl fl-lim" title="Acceso: quando a bordo arrivi alla soglia (o il prossimo ritiro non entra) il piano ti manda a scaricare e poi torni a caricare. Carichi oltre la griglia? Scrivi in STIVA quanto ci metti davvero. Spento: nessuno scarico a metà giro, solo un avviso."><label><input type="checkbox" id="fl-limit"> scarico automatico</label> al <select id="fl-pct"></select></span>
     <span id="fl-start-msg" class="err"></span>
     <details class="fl-timing"><summary>⏱ TEMPI <small id="fl-tsum"></small></summary>
       <div class="fl-tgrid">

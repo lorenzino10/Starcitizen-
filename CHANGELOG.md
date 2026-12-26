@@ -1,5 +1,17 @@
 # Registro delle modifiche
 
+## 4.4.0-web (2026-12-26): SCARICO AUTOMATICO a stiva piena
+- **Scarico automatico** nel PIANO DI VOLO (prende il posto di "rispetta la stiva"): quando a bordo arrivi alla
+  soglia scelta (stiva piena, 95%, **90%** di serie, 85, 80, 75%) o il prossimo ritiro non entra, il piano ti
+  manda a scaricare e poi torni a caricare. La tappa è segnata in rosso **🟥 VAI A SCARICARE** con quanto hai a
+  bordo e il perché. Esempio Drake Ironclad 2.200 SCU: tre ritiri e sei a 2.000 → vai a scaricare.
+- **IMPORTA DA FOTO** chiede subito **CON CHE NAVE?**: nave, stiva e scarico automatico sono gli stessi della
+  barra in alto, e sotto vedi la soglia in SCU e quanta merce hanno i contratti.
+- Gli SCU di ogni ritiro restano stime finché non scrivi quelli veri e premi FATTO: il piano si ricalcola e, se
+  hai caricato più del previsto, la tappa dopo diventa lo scarico.
+- Carichi oltre la griglia? Scrivi in STIVA quanto ci metti davvero: la soglia si calcola su quel numero.
+  Lo scarico automatico si accende una volta da solo sui piani già salvati; se lo spegni resta spento.
+
 ## 4.3.0-web (2026-12-21): IMPORTA DA FOTO, PORTAFOGLIO, NEGOZIO
 - **📷 DA FOTO** nel PIANO DI VOLO: trascini, scegli o incolli le foto dei contratti, anche fatte col telefono
   al monitor. NAVCOM legge merce, SCU, consegna, ritiri e paga, li abbina ai luoghi dei file di gioco e ti mostra

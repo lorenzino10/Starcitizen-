@@ -6,6 +6,9 @@
 //  - Ogni luogo si visita una volta sola per caricare tutto quello che c'e' per TUTTI i contratti,
 //    salvo quando la stiva non basta: allora si va prima a consegnare e poi si torna.
 //  - Le consegne parziali sono permesse (il gioco conta "Consegna x/N SCU").
+//  - Scarico automatico (4.4.0): con `full` (SCU, sotto la stiva) appena il carico arriva a quella soglia
+//    si va a scaricare prima del ritiro successivo, anche se ci starebbe ancora qualcosa. Le tappe di scarico
+//    a meta' giro hanno reason = 'full' (soglia raggiunta) o 'room' (il prossimo ritiro non entra).
 //  - SCU per singolo ritiro: il contratto in gioco mostra solo il totale. Se non lo scrivi tu,
 //    il totale non assegnato si divide in parti uguali fra i ritiri e la quantita' e' marcata "stima".
 //  - Distanze in linea retta fra le posizioni statiche dei file di gioco (metri, frame del sistema).
@@ -83,7 +86,7 @@ function num(x) { return x === '' || x == null || !Number.isFinite(+x) ? null : 
  * Simula un ordine di visita dei luoghi di ritiro e restituisce le tappe.
  * @param order array di id luogo (ritiri), ciascuno una volta
  */
-export function simulate(order, { start, cap, tasks, onboard = [], placeById, places, tm = null, t0 = 0 }) {
+export function simulate(order, { start, cap, full = cap, tasks, onboard = [], placeById, places, tm = null, t0 = 0 }) {
   const steps = []; let cur = start ?? null; let total = 0; let jumps = 0; let cost = 0;
   let clock = t0; // ms: con il modello dei tempi (tm) il costo e' in secondi, altrimenti in metri
   let hold = onboard.map((x) => ({ ...x }));
@@ -111,14 +114,18 @@ export function simulate(order, { start, cap, tasks, onboard = [], placeById, pl
     const out = hold.filter((x) => x.dest === st.place);
     if (out.length) { st.unload.push(...out); hold = hold.filter((x) => x.dest !== st.place); }
   };
-  const deliverRun = () => {
+  const deliverRun = (reason = null) => {
     // consegna tutto quello che e' in stiva, destinazione piu' vicina per prima
+    let firstStop = true;
     while (hold.length) {
       const dests = [...new Set(hold.map((x) => x.dest))];
       const lc = (id) => (tm ? (tm.leg(cur, placeById(id), clock)?.s ?? Infinity) : costOf(legCost(cur, placeById(id), places)));
       dests.sort((a, b) => lc(a) - lc(b));
+      const before = load();
       const st = travel(dests[0]); if (!st) return false;
       unloadHere(st); st.holdAfter = load();
+      if (reason && firstStop) { st.reason = reason; st.holdBefore = before; }
+      firstStop = false;
     }
     return true;
   };
@@ -127,6 +134,8 @@ export function simulate(order, { start, cap, tasks, onboard = [], placeById, pl
   for (const pid of order) {
     let rest = left.get(pid) ?? [];
     let guard = 0;
+    // soglia di scarico raggiunta: prima si svuota, poi si torna a caricare
+    if (rest.length && load() > 0 && load() >= full - 1e-9 && !deliverRun('full')) return null;
     while (rest.length && guard++ < 50) {
       const need = rest.reduce((n, x) => n + x.scu, 0);
       const free = cap - load();
@@ -135,7 +144,7 @@ export function simulate(order, { start, cap, tasks, onboard = [], placeById, pl
         unloadHere(st);
         st.load.push(...rest); hold.push(...rest); rest = []; st.holdAfter = load();
       } else if (load() > 0) {
-        if (!deliverRun()) return null;
+        if (!deliverRun('room')) return null;
       } else {
         // stiva vuota e roba piu' grande della stiva: carico fino al pieno, consegno, torno
         const st = travel(pid); if (!st) return null;
@@ -145,7 +154,7 @@ export function simulate(order, { start, cap, tasks, onboard = [], placeById, pl
           if (x.scu <= room) { take.push(x); room -= x.scu; } else { take.push({ ...x, scu: room, partial: true }); keep.push({ ...x, scu: x.scu - room }); room = 0; }
         }
         st.load.push(...take); hold.push(...take); st.holdAfter = load(); rest = keep;
-        if (!deliverRun()) return null;
+        if (!deliverRun('room')) return null;
       }
     }
     if (rest.length) return null;
@@ -154,11 +163,18 @@ export function simulate(order, { start, cap, tasks, onboard = [], placeById, pl
   return { steps, meters: total, jumps, cost, seconds: tm ? (clock - t0) / 1000 : null, end: tm ? clock : null, maxHold: Math.max(0, ...steps.map((s) => Math.max(s.holdAfter, s.holdAfter + s.unload.reduce((n, x) => n + x.scu, 0) - s.load.reduce((n, x) => n + x.scu, 0)))) };
 }
 
+/** Soglia di scarico in SCU: pct (1-100) della stiva, arrotondata per difetto. */
+export function fullAt(cap, pct = 100) {
+  if (!(cap > 0) || !Number.isFinite(cap)) return cap;
+  const p = Math.min(100, Math.max(1, +pct || 100));
+  return Math.floor((cap * p) / 100);
+}
+
 /**
  * Ottimizza l'ordine dei ritiri: vicino piu' vicino da piu' partenze + 2-opt + spostamento singolo.
  * Deterministico (nessun numero casuale). Restituisce il miglior risultato di simulate() o un errore.
  */
-export function planFlight({ start = null, cap, contracts, places, tm = null, t0 = Date.now() }) {
+export function planFlight({ start = null, cap, full = cap, contracts, places, tm = null, t0 = Date.now() }) {
   const byId = new Map(places.map((p) => [p.id, p]));
   const placeById = (id) => byId.get(id) ?? null;
   const problems = [];
@@ -172,7 +188,7 @@ export function planFlight({ start = null, cap, contracts, places, tm = null, t0
   const { tasks, onboard } = buildTasks(contracts);
   const startPlace = start ? placeById(start) : null;
   const ids = [...new Set(tasks.map((t) => t.place))];
-  const ctx = { start: startPlace, cap, tasks, onboard, placeById, places, tm, t0 };
+  const ctx = { start: startPlace, cap, full: Math.min(full ?? cap, cap), tasks, onboard, placeById, places, tm, t0 };
   if (!ids.length && !onboard.length) return { error: 'Niente da caricare: aggiungi un contratto.' };
   const run = (o) => simulate(o, ctx);
   const better = (a, b) => a && (!b || a.cost < b.cost - (tm ? 0.5 : 1));
@@ -214,7 +230,7 @@ export function planFlight({ start = null, cap, contracts, places, tm = null, t0
   if (!best) return { error: 'Nessun percorso possibile con questi dati (manca un gateway fra i sistemi?).' };
   const totalScu = tasks.reduce((n, t) => n + t.scu, 0) + onboard.reduce((n, t) => n + t.scu, 0);
   const deliveries = best.steps.filter((s) => s.unload.length).length;
-  return { ...best, order: bestOrder, totalScu, deliveries, estimated: tasks.some((t) => t.estimated), cap, start: startPlace?.id ?? null, byTime: !!tm, t0, tm };
+  return { ...best, order: bestOrder, totalScu, deliveries, estimated: tasks.some((t) => t.estimated), cap, full: ctx.full, unloadStops: best.steps.filter((s) => s.reason).length, start: startPlace?.id ?? null, byTime: !!tm, t0, tm };
 }
 
 /** Distanza leggibile: Gm sopra il milione di km, altrimenti km (stesso stile dell'HUD). */

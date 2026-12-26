@@ -4,12 +4,18 @@
 const KEY = 'navcom.flight.v1';
 const UNDO_MAX = 30;
 
-export const emptyFlight = () => ({ start: null, ship: { name: 'Crusader C2 Hercules Starlifter', cap: 696 }, contracts: [], history: [] });
+export const emptyFlight = () => ({ start: null, ship: { name: 'Crusader C2 Hercules Starlifter', cap: 696 }, capLimit: true, fullPct: 90, unloadV: 1, contracts: [], history: [] });
+export const FULL_PCTS = [100, 95, 90, 85, 80, 75];
 
 export function loadFlight(storage = globalThis.localStorage) {
   try {
     const s = JSON.parse(storage?.getItem(KEY) ?? 'null');
-    if (s && Array.isArray(s.contracts)) return { ...emptyFlight(), ...s, history: Array.isArray(s.history) ? s.history : [] };
+    if (s && Array.isArray(s.contracts)) {
+      const out = { ...emptyFlight(), ...s, history: Array.isArray(s.history) ? s.history : [] };
+      // 4.4.0: scarico automatico acceso una volta per tutti (richiesta del 26/12); poi resta la tua scelta
+      if (s.unloadV !== 1) { out.capLimit = true; out.fullPct = 90; out.unloadV = 1; }
+      return out;
+    }
   } catch { /* stato rovinato: si riparte vuoti */ }
   return emptyFlight();
 }

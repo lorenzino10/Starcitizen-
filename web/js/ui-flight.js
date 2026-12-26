@@ -1,8 +1,8 @@
 // PIANO DI VOLO: schermata principale di NAVCOM.
 // Inserisci i contratti accettati (merce, SCU, consegna, ritiri): NAVCOM ordina le tappe e a ogni
 // fermata dice dove andare, cosa caricare, cosa scaricare e quanto e' piena la stiva.
-import { planFlight, fmtDist } from './flight/route.js';
-import { loadFlight, saveFlight, popUndo, newId, markStepDone } from './flight/store.js';
+import { planFlight, fmtDist, fullAt } from './flight/route.js';
+import { loadFlight, saveFlight, popUndo, newId, markStepDone, FULL_PCTS } from './flight/store.js';
 import { RED_WIND_2026_12_20 } from './flight/example.js';
 import { makeTimeModel, fmtDur, fmtClock, TIMING_DEFAULTS } from './flight/timing.js';
 import { DRIVES, SHIPS, driveProfile, stockDriveFor, shipInfo } from './flight/drives.js';
@@ -51,11 +51,33 @@ export function initFlight({ $, esc, geo, home }) {
   }
 
   // ---------------------------------------------------------------- barra in alto
+  // NAVE + STIVA + SCARICO AUTOMATICO: due copie degli stessi comandi (barra in alto e IMPORTA DA FOTO)
+  const SHIP_SETS = [
+    { ship: 'fl-ship', cap: 'fl-cap', lim: 'fl-limit', pct: 'fl-pct' },
+    { ship: 'fl-i-ship', cap: 'fl-i-cap', lim: 'fl-i-limit', pct: 'fl-i-pct' },
+  ];
+  const pctOpts = () => FULL_PCTS.map((p) => `<option value="${p}">${p === 100 ? 'stiva piena' : `${p}%`}</option>`).join('');
+  const shipCapNow = () => (S.ship?.cap > 0 ? S.ship.cap : null);
+  /** Soglia di scarico in SCU (null = scarico automatico spento o stiva non scritta). */
+  const fullNow = () => (S.capLimit && shipCapNow() ? fullAt(shipCapNow(), S.fullPct ?? 90) : null);
   function renderTop() {
     $('fl-start').value = S.start?.name ?? (S.start ? placeName(S.start.id) : '');
-    $('fl-ship').value = S.ship?.name ?? '';
-    $('fl-cap').value = S.ship?.cap ?? '';
-    $('fl-limit').checked = !!S.capLimit;
+    for (const k of SHIP_SETS) {
+      if (!$(k.ship)) continue;
+      $(k.ship).value = S.ship?.name ?? '';
+      $(k.cap).value = S.ship?.cap ?? '';
+      $(k.lim).checked = !!S.capLimit;
+      $(k.pct).value = String(S.fullPct ?? 90); $(k.pct).disabled = !S.capLimit;
+    }
+    renderShipNote();
+  }
+  function renderShipNote() {
+    const el = $('fl-i-note'); if (!el) return;
+    const cap = shipCapNow(); const f = fullNow();
+    const tot = S.contracts.filter((c) => !c.done).reduce((n, c) => n + (+c.totalScu || 0) - c.pickups.reduce((m, p) => m + (p.delivered ? (+p.loaded || 0) : 0), 0), 0);
+    el.innerHTML = !cap ? 'Scrivi la stiva: senza non posso dirti quando scaricare.'
+      : !S.capLimit ? `Scarico automatico spento: il piano non ti manda a scaricare a metà giro.${tot ? ` Merce nei contratti: <b>${n0(tot)} SCU</b> su ${n0(cap)}.` : ''}`
+      : `Quando a bordo arrivi a <b>${n0(f)} SCU</b>${f < cap ? ` (${S.fullPct}% di ${n0(cap)})` : ''}, o il prossimo ritiro non entra, ti mando a scaricare e poi torni a caricare.${tot ? ` Merce nei contratti: <b>${n0(tot)} SCU</b>${tot > f ? ` → almeno <b>${Math.ceil(tot / cap)}</b> viaggi a scaricare` : ' → entra tutta in un giro'}.` : ''}`;
   }
   $('fl-start').onchange = () => {
     const v = $('fl-start').value.trim();
@@ -70,13 +92,21 @@ export function initFlight({ $, esc, geo, home }) {
     if (pl?.id && G()?.get(pl.id)) { S.start = { id: pl.id, name: pl.name }; save(); renderTop(); render(); }
     else $('fl-start-msg').textContent = 'Nessuna posizione salvata: scrivi dove sei.';
   };
-  $('fl-ship').onchange = () => {
-    const info = shipInfo($('fl-ship').value);
-    // nave dei file: stiva e drive di serie presi da li' (il drive resta cambiabile in TEMPI)
-    S.ship = { ...S.ship, name: info?.name ?? $('fl-ship').value.trim(), ...(info?.scu ? { cap: info.scu } : {}) };
-    if (info?.drive) S.timing = { ...timing(), drive: info.drive, driveSetByUser: false };
-    save(); renderTop(); renderTiming(); render();
-  };
+  function bindShipSet(k) {
+    $(k.pct).innerHTML = pctOpts();
+    $(k.ship).onchange = () => {
+      const v = $(k.ship).value.trim();
+      if (v === (S.ship?.name ?? '')) return;
+      const info = shipInfo(v);
+      // nave dei file: stiva e drive di serie presi da li' (il drive resta cambiabile in TEMPI)
+      S.ship = { ...S.ship, name: info?.name ?? v, ...(info?.scu ? { cap: info.scu } : {}) };
+      if (info?.drive) S.timing = { ...timing(), drive: info.drive, driveSetByUser: false };
+      save(); renderTop(); renderTiming(); render();
+    };
+    $(k.cap).onchange = () => { const v = +$(k.cap).value; S.ship = { ...S.ship, cap: v > 0 ? v : null }; save(); renderTop(); render(); };
+    $(k.lim).onchange = () => { S.capLimit = $(k.lim).checked; save(); renderTop(); render(); };
+    $(k.pct).onchange = () => { S.fullPct = +$(k.pct).value || 100; save(); renderTop(); render(); };
+  }
 
   // ---------------------------------------------------------------- tempi
   const timing = () => ({ ...TIMING_DEFAULTS, drive: stockDriveFor(S.ship?.name) ?? 'just_s03_kama', ...(S.timing ?? {}) });
@@ -91,8 +121,6 @@ export function initFlight({ $, esc, geo, home }) {
   for (const [id, k] of [['fl-stop', 'stopMin'], ['fl-surf', 'surfaceMin'], ['fl-jump', 'jumpMin'], ['fl-align', 'alignS']]) $(id).onchange = () => { const v = +$(id).value; setT(k, v >= 0 ? v : TIMING_DEFAULTS[k]); };
   $('fl-now').onclick = () => render();
   $('fl-ships').innerHTML = SHIPS.map(([n, scu]) => `<option value="${esc(n)}">${scu ? `${scu} SCU` : 'senza stiva'}</option>`).join('');
-  $('fl-limit').onchange = () => { S.capLimit = $('fl-limit').checked; save(); render(); };
-  $('fl-cap').onchange = () => { const v = +$('fl-cap').value; S.ship = { ...S.ship, cap: v > 0 ? v : null }; save(); render(); };
 
   // ---------------------------------------------------------------- contratti
   function renderContracts() {
@@ -204,7 +232,9 @@ export function initFlight({ $, esc, geo, home }) {
     const t0 = Date.now();
     const shipCap = S.ship?.cap > 0 ? S.ship.cap : null;
     // stiva vincolante solo se lo chiedi: di serie le soste non dipendono dalla nave (si carica anche oltre)
-    plan = planFlight({ start: S.start?.id ?? null, cap: S.capLimit && shipCap ? shipCap : Infinity, contracts: active, places: G().places, tm, t0 });
+    const full = fullNow();
+    plan = planFlight({ start: S.start?.id ?? null, cap: S.capLimit && shipCap ? shipCap : Infinity, full: full ?? Infinity, contracts: active, places: G().places, tm, t0 });
+    renderShipNote();
     $('fl-calc').textContent = `calcolato alle ${fmtClock(t0)}`;
     $('fl-undo').hidden = !S.history.length;
     if (plan.error) { sum.innerHTML = ''; out.innerHTML = `<p class="err">${esc(plan.error)}</p>`; return; }
@@ -217,8 +247,8 @@ export function initFlight({ $, esc, geo, home }) {
         ${plan.jumps ? `<span><b>${plan.jumps}</b> salti</span>` : ''}
         <span><b>${plan.deliveries}</b> ${plan.deliveries === 1 ? 'consegna' : 'consegne'} a ${esc(dests.join(', '))}</span>
         <span><b>${n0(plan.totalScu)}</b> SCU da muovere</span><span>carico max <b>${n0(plan.maxHold)}${shipCap ? `/${n0(shipCap)}` : ''}</b>${pct != null ? ` (${pct}%)` : ''}</span></div>
-      ${S.capLimit && shipCap && plan.totalScu > shipCap ? `<p class="fl-note">La merce (${n0(plan.totalScu)} SCU) non entra tutta nella stiva (${n0(shipCap)}): il piano scarica a metà giro.</p>` : ''}
-      ${!S.capLimit && shipCap && plan.maxHold > shipCap ? `<p class="fl-warn">⚠ A bordo arrivi a ${n0(plan.maxHold)} SCU su una stiva da ${n0(shipCap)}: oltre il limite. Se non ci sta tutto, spunta "rispetta la stiva" e il piano scarica a metà giro.</p>` : ''}
+      ${S.capLimit && shipCap && plan.unloadStops ? `<p class="fl-note">🟥 Scarico automatico: la merce (${n0(plan.totalScu)} SCU) non sta tutta in un giro con soglia ${n0(full)} SCU${full < shipCap ? ` (${S.fullPct}% di ${n0(shipCap)})` : ''}. Il piano ti manda a scaricare <b>${plan.unloadStops} ${plan.unloadStops === 1 ? 'volta' : 'volte'}</b> a metà giro: la tappa è segnata VAI A SCARICARE.</p>` : ''}
+      ${!S.capLimit && shipCap && plan.maxHold > shipCap ? `<p class="fl-warn">⚠ A bordo arrivi a ${n0(plan.maxHold)} SCU su una stiva da ${n0(shipCap)}: oltre il limite. Se non ci sta tutto, spunta "scarico automatico" e il piano ti manda a scaricare a metà giro.</p>` : ''}
       ${plan.estimated ? '<p class="fl-note">Il gioco mostra solo il totale del contratto: gli SCU di ogni ritiro sono <b>stimati</b> (parti uguali, segno ≈). Quando carichi scrivi quelli veri e premi FATTO: il resto si ricalcola.</p>' : ''}
       ${S.start ? '' : '<p class="fl-note">Scrivi <b>Parto da</b> in alto: senza partenza la prima tappa è solo l\'inizio del giro.</p>'}`;
 
@@ -236,9 +266,10 @@ export function initFlight({ $, esc, geo, home }) {
       const leg = s.leg && s.leg.m > 0 ? `QT ${fmtDist(s.leg.m)}${s.leg.jumps ? ` · ${s.leg.jumps} salto via ${esc(s.leg.via.filter((_, k) => k % 2 === 0).map((g) => g.name).join(', '))}` : ''}` : (S.start ? 'sei qui' : 'inizio');
       const fill = shipCap ? Math.min(100, Math.round((s.holdAfter / shipCap) * 100)) : 0;
       const over = shipCap && s.holdAfter > shipCap;
-      return `<div class="fl-step${first ? ' now' : ''}">
+      const why = s.reason ? `<div class="fl-full">🟥 VAI A SCARICARE: a bordo ${n0(s.holdBefore ?? 0)}${shipCap ? `/${n0(shipCap)}` : ''} SCU, ${s.reason === 'full' ? `${(s.holdBefore ?? 0) >= (shipCap ?? Infinity) ? 'stiva piena' : `oltre la soglia di ${n0(plan.full)}`}` : 'il prossimo ritiro non entra'}. Poi si torna a caricare.</div>` : '';
+      return `<div class="fl-step${first ? ' now' : ''}${s.reason ? ' unl' : ''}">
         <div class="fl-num">${i + 1}</div>
-        <div class="fl-body">
+        <div class="fl-body">${why}
           <div class="fl-dest"><b>${esc(placeName(s.place))}</b> <span class="fl-where">${esc(where(s.place))}</span><span class="fl-leg">${leg}</span></div>
           ${tmm}
           <ul class="fl-ops">${unl}${loads}</ul>
@@ -261,7 +292,7 @@ export function initFlight({ $, esc, geo, home }) {
     const h = Math.floor(sun.hour), m = Math.round((sun.hour - h) * 60) % 60;
     return ` · a terra, ora locale ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${sun.day ? '☀ giorno' : '☾ notte'}`;
   }
-  function render() { renderContracts(); renderPlan(); }
+  function render() { renderContracts(); renderPlan(); renderShipNote(); }
 
   // ---------------------------------------------------------------- IMPORTA DA FOTO
   const importer = initImport({
@@ -272,6 +303,7 @@ export function initFlight({ $, esc, geo, home }) {
     add: (list) => { S.contracts.push(...list); save(); render(); },
     isActive: () => $('tab-flight')?.classList.contains('active'),
   });
+  for (const k of SHIP_SETS) if ($(k.ship)) bindShipSet(k);
 
   renderTop(); renderTiming(); renderContracts(); waitGeo();
   return { show: () => { if (!geoReady) waitGeo(); else render(); }, openImport: () => importer.open() };
