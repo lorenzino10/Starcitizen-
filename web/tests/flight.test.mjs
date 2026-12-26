@@ -185,3 +185,75 @@ test('store: lo scarico automatico si accende una volta sui piani salvati prima 
   const mem2 = { v: JSON.stringify({ contracts: [], capLimit: false, unloadV: 1 }), getItem() { return this.v; } };
   assert.equal(loadFlight(mem2).capLimit, false);
 });
+
+// 4.5.0: CASSE (cargo.js) e griglie Ironclad
+import { boxesOf, packCheck, holdFor, holdStats, boxText } from '../js/flight/cargo.js';
+import { fitsHold } from '../js/flight/route.js';
+
+test('casse: dalla piu\' grande permessa in giu\'', () => {
+  assert.deepEqual(boxesOf(233, 32), { 32: 7, 8: 1, 1: 1 });
+  assert.deepEqual(boxesOf(233, 8), { 8: 29, 1: 1 });
+  assert.equal(boxText(boxesOf(100, 32)), '3×32 + 1×4');
+});
+
+test('Ironclad: griglie dei file di gioco, 2200 SCU, al massimo 54 casse da 32', () => {
+  const h = holdFor('Drake Ironclad');
+  assert.deepEqual(holdStats(h), { main: 2160, secure: 40, total: 2200, max32: 54 });
+  assert.equal(packCheck(h, { 32: 54 }).fits, true);
+  assert.equal(packCheck(h, { 32: 55 }).fits, false);
+  assert.equal(packCheck(h, { 32: 54, 16: 27 }).fits, true); // 1728 + 432 = 2160
+  assert.equal(packCheck(h, { 32: 54, 16: 28 }).fits, false); // le 16 non entrano nelle secure da 8
+  assert.equal(packCheck(h, { 32: 54, 16: 27, 8: 5 }).fits, true); // le 8 nelle 5 secure: 2200
+  assert.equal(holdStats(holdFor('Crusader C2 Hercules Starlifter')).max32, 20);
+  assert.equal(holdFor('Anvil Liberator'), null);
+});
+
+test('fitsHold: senza griglie contano gli SCU, con le griglie le casse', () => {
+  const h = holdFor('Drake Ironclad');
+  const big = [{ scu: 1792, box: 32 }]; // 56 casse da 32
+  assert.equal(fitsHold(big, 2200), true);
+  assert.equal(fitsHold(big, 2200, h), false);
+  assert.equal(fitsHold([{ scu: 1792, box: 8 }], 2200, h), true);
+  assert.equal(fitsHold([{ scu: 1792 }], 2200, h), true); // cassa non nota: a volume
+});
+
+test('Ironclad con soli 32: 2000 SCU in SCU entrano, in casse no → il piano scarica a metà', () => {
+  const contracts = [
+    { ...C('a', 1024, [{ id: 'A', scu: 1024 }]), maxBox: 32 },
+    { ...C('b', 960, [{ id: 'B', scu: 960 }]), maxBox: 32 },
+  ];
+  const noGrid = planFlight({ start: 'HOME', cap: 2200, contracts, places });
+  assert.equal(noGrid.deliveries, 1);
+  const grid = planFlight({ start: 'HOME', cap: 2200, grid: holdFor('Drake Ironclad'), contracts, places });
+  assert.ok(!grid.error, grid.error);
+  assert.equal(grid.deliveries, 2);
+  assert.equal(grid.steps.find((s) => s.reason)?.reason, 'room');
+  assert.ok(grid.boxed);
+});
+
+test('a parità di strada si caricano prima le casse da 32', () => {
+  // A e B alla stessa distanza da HOME e da DEST (punti simmetrici): l'ordine lo decidono le casse
+  const pl = [P('HOME', 0), { id: 'A', name: 'A', system: 'pyro', pos: { x: 10 * G, y: 1 * G, z: 0 } }, { id: 'B', name: 'B', system: 'pyro', pos: { x: 10 * G, y: -1 * G, z: 0 } }, P('DEST', 20)];
+  const contracts = [{ ...C('small', 64, [{ id: 'A', scu: 64 }]), maxBox: 8 }, { ...C('big', 64, [{ id: 'B', scu: 64 }]), maxBox: 32 }];
+  const r = planFlight({ start: 'HOME', cap: 2200, grid: holdFor('Drake Ironclad'), contracts, places: pl });
+  assert.deepEqual(r.steps.map((s) => s.place), ['B', 'A', 'DEST']);
+  assert.equal(r.bigLate, 0);
+});
+
+test('store: Ironclad come nave di partenza una volta sui piani vecchi, poi resta la scelta', async () => {
+  const { loadFlight } = await import('../js/flight/store.js');
+  const old = { getItem: () => JSON.stringify({ contracts: [], ship: { name: 'Anvil Liberator', cap: 400 }, unloadV: 1, capLimit: false, timing: { drive: 'wetk_s03_pontes', driveSetByUser: false } }) };
+  const s = loadFlight(old);
+  assert.equal(s.ship.name, 'Drake Ironclad'); assert.equal(s.ship.cap, 2200);
+  assert.equal(s.capLimit, false); // scelta sullo scarico rispettata
+  assert.equal(s.timing.drive, undefined);
+  const now = { getItem: () => JSON.stringify({ contracts: [], ship: { name: 'Anvil Liberator', cap: 400 }, unloadV: 2 }) };
+  assert.equal(loadFlight(now).ship.name, 'Anvil Liberator');
+});
+
+test('parse: cassa piu\' grande dal testo, se c\'e\'', async () => {
+  const { parseMissionText } = await import('../js/flight/parse.js');
+  assert.equal(parseMissionText('Consegna 0/156 SCU di Carbon a Ruin Station. Contenitori fino a 32 SCU.').maxBox, 32);
+  assert.equal(parseMissionText('Max container size: 16 SCU').maxBox, 16);
+  assert.equal(parseMissionText('Consegna 0/156 SCU di Carbon a Ruin Station').maxBox, null);
+});
