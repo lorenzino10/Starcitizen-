@@ -16,8 +16,9 @@ const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 /**
  * @param geo   Geo dell'atlante (serve surface() per sapere se un luogo e' a terra e su quale corpo)
  * @param drive profilo {vmax, ve, a1, a2, spool}
+ * @param qtFactor moltiplicatore della durata quantum misurato sui tuoi salti (1 = nessuna taratura)
  */
-export function makeTimeModel({ geo, drive, alignS = TIMING_DEFAULTS.alignS, stopMin = TIMING_DEFAULTS.stopMin, surfaceMin = TIMING_DEFAULTS.surfaceMin, jumpMin = TIMING_DEFAULTS.jumpMin }) {
+export function makeTimeModel({ geo, drive, alignS = TIMING_DEFAULTS.alignS, stopMin = TIMING_DEFAULTS.stopMin, surfaceMin = TIMING_DEFAULTS.surfaceMin, jumpMin = TIMING_DEFAULTS.jumpMin, qtFactor = 1 }) {
   if (!(drive?.vmax > 0)) return null;
   const places = geo.places;
   const surf = new Map();
@@ -33,7 +34,8 @@ export function makeTimeModel({ geo, drive, alignS = TIMING_DEFAULTS.alignS, sto
     return a == null ? p.pos : rotateZ(p.pos, b.pos, a);
   };
   const rotKnown = (p) => { const b = bodyOf(p); return !b || rotationAngle(b.system, b.name, 0) != null; };
-  const qt = (d) => (d > 1 ? alignS + (drive.spool ?? 0) + jumpTime(d, drive) : 0);
+  // qtFactor: taratura dai tuoi salti veri (telemetria LIVE), 1 = modello dei file di gioco
+  const qt = (d) => (d > 1 ? alignS + (drive.spool ?? 0) + jumpTime(d, drive) * (qtFactor > 0 ? qtFactor : 1) : 0);
 
   // tratta senza luoghi a terra: non dipende dall'orario, si memorizza
   const cache = new Map();
@@ -82,7 +84,7 @@ export function makeTimeModel({ geo, drive, alignS = TIMING_DEFAULTS.alignS, sto
     if (a == null || !star?.pos) return null;
     return localSun({ x: p.pos.x - b.pos.x, y: p.pos.y - b.pos.y, z: p.pos.z - b.pos.z }, b, star.pos, a);
   }
-  return { leg, stopS: () => stopMin * 60, posAt, isSurface, rotKnown, sunAt, drive, params: { alignS, stopMin, surfaceMin, jumpMin } };
+  return { leg, stopS: () => stopMin * 60, posAt, isSurface, rotKnown, sunAt, drive, params: { alignS, stopMin, surfaceMin, jumpMin, qtFactor } };
 }
 
 /** Durata leggibile: "3 min 20 s", "1 h 05 min". */

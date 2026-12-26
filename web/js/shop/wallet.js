@@ -45,3 +45,31 @@ export function undoLast(w) {
   w.at = prev?.at ?? null;
   return w;
 }
+
+/**
+ * PORTAFOGLIO AUTOMATICO (telemetria LIVE): unisce i movimenti registrati dal ponte (tabella saldo,
+ * dal piu' vecchio al piu' nuovo) al registro. Ogni riga del ponte entra una volta sola (gid); se il
+ * ponte capisce il motivo dopo (rifornimento, riparazione) la riga si aggiorna. Il saldo diventa quello
+ * del gioco. Le righe che scrivi tu restano.
+ * @returns true se e' cambiato qualcosa
+ */
+export function mergeGameMoves(w, rows) {
+  if (!Array.isArray(rows) || !rows.length) return false;
+  const byGid = new Map(w.log.filter((m) => m.gid != null).map((m) => [m.gid, m]));
+  let changed = false;
+  for (const r of [...rows].sort((a, b) => a.t_ms - b.t_ms || a.id - b.id)) {
+    const why = `${r.motivo ?? (r.delta == null ? 'saldo letto dal gioco' : r.delta > 0 ? 'entrata' : 'spesa')}${r.luogo ? ` · ${r.luogo}` : ''} 📡`;
+    const old = byGid.get(r.id);
+    if (old) { if (old.why !== why) { old.why = why; changed = true; } continue; }
+    const at = new Date(r.t_ms).toISOString();
+    if (w.at && at < w.at && w.balance != null) continue; // piu' vecchio del registro attuale: solo storia del ponte
+    const kind = r.delta == null ? 'saldo' : r.delta > 0 ? 'entrata' : 'uscita';
+    const delta = r.delta ?? (w.balance == null ? null : r.valore - w.balance);
+    push(w, { at, kind, delta, value: r.valore, why, gid: r.id, source: 'gioco' });
+    w.balance = r.valore; changed = true;
+  }
+  return changed;
+}
+
+/** Il saldo arriva dal gioco (ultimo movimento dal ponte)? */
+export const fromGame = (w) => w.log.at(-1)?.source === 'gioco';
