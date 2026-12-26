@@ -805,7 +805,13 @@ body.fold .fl-tl input { flex: 1 1 auto; }
 .fl-righth .dim { font-size: .8rem; }
 .fl-righth #fl-now { margin-left: auto; } .fl-righth #fl-undo { margin-left: 0; }
 .fl-eta { display: block; color: var(--green); font-size: .88rem; margin-top: 2px; } .fl-eta b { color: #fff; }
-.fl-lim { letter-spacing: 0; font-size: .85rem; color: var(--text); cursor: pointer; }
+.fl-lim { letter-spacing: 0; font-size: .85rem; color: var(--text); cursor: pointer; flex-wrap: wrap; }
+.fl-lim label { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.fl-lim select { margin: 0; font-size: .95rem; }
+.fl-imp-ship { border: 1px solid var(--line, #2a3a4a); border-radius: 6px; padding: 8px 10px; margin: 0 0 10px; }
+.fl-imp-ship .row { gap: 10px; }
+.fl-full { background: rgba(255, 80, 80, .14); border: 1px solid var(--red); color: var(--text); border-radius: 5px; padding: 7px 10px; margin: 0 0 8px; font-weight: 700; letter-spacing: .04em; }
+.fl-step.unl .fl-num { color: var(--red); border-color: var(--red); }
 .fl-warn { color: var(--red); font-size: .88rem; margin: 4px 0; }
 .fl-hold.over .fl-bar i { background: var(--red); } .fl-hold.over span { color: var(--red); }
 

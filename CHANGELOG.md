@@ -1,5 +1,9 @@
 # Registro delle modifiche
 
+## 4.6.0-web — telemetria LIVE + 4.5.0 insieme
+
+- Unite la 4.5.0 (scarico a stiva piena, casse da 32, Ironclad) e il lavoro di telemetria (LIVE, plancia Liberator, pulizia menu 4.4.1).
+
 ## 4.4.1-web — pulizia menu
 
 - Tolte su richiesta di Lorenzo: MISSIONI (scheda, codice e test), MISSION CONTROL, LOGISTICS, DESTINAZIONI. Le ultime tre restano solo come archivio dati dietro le quinte: servono a MAPPA, NEGOZIO e PIANO DI VOLO.
@@ -46,6 +50,31 @@
   - Ponte: CORS con credenziali sistemato (dal sito pubblicato le richieste al ponte venivano bloccate).
 - Limiti del gioco: niente coordinate XYZ, solo il contratto tracciato, niente cargo in SCU, una sola
   percentuale di scafo. Schema `sc.game.telemetry.v1` dell'SDK 5.0.0: a ogni patch può cambiare.
+## 4.5.0-web (2026-12-26): CASSE DA 32 e Ironclad
+- **Cassa più grande** per ogni contratto (modulo ✎ e IMPORTA DA FOTO: 32 "mega", 24, 16, 8, 4, 2, 1, oppure
+  "non so"). Dalla foto si legge solo se il testo la scrive ("contenitori fino a 32 SCU").
+- **Le casse contano**: con la Drake Ironclad il piano controlla che le casse entrino davvero nelle griglie dei
+  file di gioco (davanti 2 × 7,5×25×7,5 m da 720 SCU, dietro 2 × 7,5×12,5×7,5 m da 360, 5 secure da 8). La
+  cassa da 32 è lunga 10 m e va solo per il lungo: ne entrano al massimo **54 (1.728 SCU, non 2.200)**. Se non
+  ci stanno, il piano ti manda a scaricare prima. Stesso controllo per la C2 (20 casse da 32).
+- **Ordine**: resta il giro più veloce con meno fermate (un luogo si visita una volta per tutti i contratti).
+  A parità quasi esatta vince l'ordine che carica **prima le casse da 32**; a ogni fermata le casse grandi sono
+  in cima all'elenco, con le casse stimate di ogni ritiro.
+- **Drake Ironclad** è la nave di partenza (anche sui piani già salvati, una volta sola: poi resta la tua scelta).
+  Se scrivi in STIVA un numero diverso da 2.200 (carico oltre la griglia) le griglie non si usano e contano solo
+  gli SCU.
+
+## 4.4.0-web (2026-12-26): SCARICO AUTOMATICO a stiva piena
+- **Scarico automatico** nel PIANO DI VOLO (prende il posto di "rispetta la stiva"): quando a bordo arrivi alla
+  soglia scelta (stiva piena, 95%, **90%** di serie, 85, 80, 75%) o il prossimo ritiro non entra, il piano ti
+  manda a scaricare e poi torni a caricare. La tappa è segnata in rosso **🟥 VAI A SCARICARE** con quanto hai a
+  bordo e il perché. Esempio Drake Ironclad 2.200 SCU: tre ritiri e sei a 2.000 → vai a scaricare.
+- **IMPORTA DA FOTO** chiede subito **CON CHE NAVE?**: nave, stiva e scarico automatico sono gli stessi della
+  barra in alto, e sotto vedi la soglia in SCU e quanta merce hanno i contratti.
+- Gli SCU di ogni ritiro restano stime finché non scrivi quelli veri e premi FATTO: il piano si ricalcola e, se
+  hai caricato più del previsto, la tappa dopo diventa lo scarico.
+- Carichi oltre la griglia? Scrivi in STIVA quanto ci metti davvero: la soglia si calcola su quel numero.
+  Lo scarico automatico si accende una volta da solo sui piani già salvati; se lo spegni resta spento.
 
 ## 4.3.0-web (2026-12-21): IMPORTA DA FOTO, PORTAFOGLIO, NEGOZIO
 - **📷 DA FOTO** nel PIANO DI VOLO: trascini, scegli o incolli le foto dei contratti, anche fatte col telefono

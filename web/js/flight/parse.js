@@ -79,7 +79,7 @@ const trimPlace = (s) => String(s ?? '').replace(/\s+/g, ' ').replace(/^[\s,.:;"
 export function parseMissionText(text) {
   const raw = cleanOcr(text);
   const flat = raw.replace(/\s+/g, ' ');
-  const out = { title: null, company: null, reward: null, deliveries: [], pickups: [], wallet: null };
+  const out = { title: null, company: null, reward: null, maxBox: null, deliveries: [], pickups: [], wallet: null };
 
   // obiettivi: "Consegna 0/223 SCU di Potassium a Ruin Station sopra Pyro VI."
   const reD = new RegExp(`${KW_DELIVER}\\s+[(\\[{]?\\s*(\\d[\\d.,]*)?\\s*\\/\\s*(\\d[\\d.,]*)\\s*SCU\\s+(?:d[il]|of)\\s+([^\\s/]+(?:\\s+[^\\s/]+){0,2}?)\\s+(?:a|e|o|ad|al|alla|to)\\s+(.+?)(?:\\.(?!\\d)|${STOP})`, 'gi');
@@ -117,6 +117,9 @@ export function parseMissionText(text) {
   const pay = flat.match(/(?:pagamento|ricompensa|reward|payment)\D{0,40}?(?:\d\s+)?(\d{1,3}(?:[.,]\d{3})+)(?!\d)/i)
     ?? flat.match(/(?:pagamento|ricompensa|reward|payment)\D{0,40}?(\d{1,3}(?:\s\d{3})+|\d{4,})/i);
   if (pay) out.reward = parseAmount(pay[1]);
+  // cassa piu' grande permessa (se il testo la scrive): "contenitori fino a 32 SCU", "max container size 32 SCU"
+  const box = flat.match(/(?:contenitor\w*|container\w*|cass[ae])\b[^.\d]{0,40}?\b(32|24|16|8|4|2|1)\s*SCU/i);
+  if (box) out.maxBox = +box[1];
   const comp = flat.match(/(?:proposto da|offerto da|contractor|offered by)\s+(.+?)(?=\s+(?:dettagli|details|obiettivi|primary|scadenza|contratto|$))/i);
   if (comp) out.company = trimPlace(comp[1]);
   const title = raw.split('\n').map((l) => l.trim()).find((l) => /trasportat|spedizion|hauler|cargo|consegna urgente|haul/i.test(l) && l.length < 90 && !/consegna\s+\d/i.test(l));
@@ -178,6 +181,7 @@ export function mergeRaws(raws, { places = null } = {}) {
   return {
     title: list.find((r) => r.title)?.title ?? null, company: list.find((r) => r.company)?.company ?? null,
     reward: reward.value, rewardAlt: reward.alt.length > 1 ? reward.alt : null,
+    maxBox: list.map((r) => r.maxBox).filter(Boolean).sort((a, b) => b - a)[0] ?? null,
     deliveries, pickups: list.flatMap((r) => r.pickups ?? []), wallet: vote(list.map((r) => r.wallet)).value, reads: list.length,
   };
 }
@@ -282,7 +286,7 @@ export function buildProposals(raw, { places = [], commodities = COMMODITIES } =
     out.push({
       commodity: com.name, totalScu: Math.max(0, total - done), readTotal: total, done, reward: i === 0 ? (raw.reward ?? null) : null,
       rewardNote: i === 0 && dels.length > 1 ? `paga dell'intero contratto (${dels.length} consegne)` : null,
-      dest, pickups, company: raw.company ?? null, title: raw.title ?? null, issues,
+      dest, pickups, company: raw.company ?? null, title: raw.title ?? null, issues, maxBox: raw.maxBox ?? null,
       scuDoubt: !!d.scuAlt || !(total > 0), rewardDoubt: i === 0 && !!raw.rewardAlt,
     });
   });
@@ -297,5 +301,5 @@ export function signature(c) {
 /** Proposta pronta (consegna e ritiri trovati, SCU > 0) -> contratto del PIANO DI VOLO. */
 export function proposalToContract(p, id) {
   if (!p.dest?.id || !(p.totalScu > 0) || !p.pickups.length || p.pickups.some((x) => !x.id)) return null;
-  return { id, label: `${p.commodity} ${p.totalScu}`, commodity: p.commodity, totalScu: p.totalScu, reward: p.reward ?? null, dest: { id: p.dest.id, name: p.dest.name }, pickups: p.pickups.map((x) => ({ id: x.id, name: x.name, scu: x.scu ?? null })), source: 'foto' };
+  return { id, label: `${p.commodity} ${p.totalScu}`, commodity: p.commodity, totalScu: p.totalScu, reward: p.reward ?? null, maxBox: p.maxBox ?? null, dest: { id: p.dest.id, name: p.dest.name }, pickups: p.pickups.map((x) => ({ id: x.id, name: x.name, scu: x.scu ?? null })), source: 'foto' };
 }
