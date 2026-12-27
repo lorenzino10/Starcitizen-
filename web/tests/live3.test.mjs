@@ -5,7 +5,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { checkAlarms } from '../js/live/alarms.js';
 import { pushPerf, diagnose } from '../js/live/perf.js';
 import { career } from '../js/live/career.js';
-import { faceOf, healthColor, shieldColor, normalize, genericShip, bounds, computeNormals, decodeCTM } from '../js/live/ship3d.js';
 
 const ship = (o = {}) => ({ nome: 'Anvil Liberator', scafo: 0.9, scudi: { livello: 0.9, facce: [0.9, 0.9, 0.9, 0.9] }, spie: { hit: 'ok', misl: 'ok' }, volo: { quantum: 0.8, idrogeno: 0.8 }, qt: { stato: 'spento' }, ...o });
 const V = (nave, io = {}, contratto = null) => ({ nave, io: { crimestat: 0, armistizio: true, ...io }, contratto });
@@ -76,24 +75,10 @@ test('carriera: ore, salti, Gm, soldi, luoghi, rotte, giornata migliore', () => 
   assert.equal(career().since, null);
 });
 
-test('plancia 3D: facce scudo, colori, normalizzazione del modello, sagoma generica', () => {
-  assert.deepEqual([faceOf(0, 1), faceOf(0, -1), faceOf(-1, 0.2), faceOf(1, -0.2)], [0, 1, 2, 3]);
-  assert.deepEqual(healthColor(0.9), [0.25, 0.85, 0.55]); assert.deepEqual(healthColor(0.1), [0.95, 0.27, 0.22]);
-  assert.ok(shieldColor(0.1)[3] > shieldColor(0.9)[3]); // scudo debole piu' visibile
-  // nave lunga 10 lungo x, larga 4 lungo z, alta 2 lungo y -> lungo su z, lato piu' lungo = 2
-  const pos = new Float32Array([-5, -1, -2, 5, 1, 2, 5, -1, 2]);
-  const n = normalize({ positions: pos, indices: new Uint32Array([0, 1, 2]) });
-  const b = bounds(n.positions);
-  assert.ok(Math.abs(b.size[2] - 2) < 1e-5 && Math.abs(b.size[0] - 0.8) < 1e-5 && Math.abs(b.size[1] - 0.4) < 1e-5);
-  const f = normalize({ positions: pos, indices: new Uint32Array([0, 1, 2]) }, { flip: true });
-  assert.equal(f.positions[2], -n.positions[2]);
-  const g = genericShip(); assert.ok(g.generic && g.indices.length % 3 === 0 && g.positions.length === g.normals.length);
-  const nn = computeNormals(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), [0, 1, 2]);
-  assert.deepEqual([...nn.slice(0, 3)], [0, 0, 1]);
-});
-
-test('plancia 3D: legge un file OpenCTM MG2 (ben.ctm di three.js, se presente)', { skip: !existsSync('/tmp/ben.ctm') }, () => {
-  const m = decodeCTM(readFileSync('/tmp/ben.ctm'));
-  assert.equal(m.triangles, 78029); assert.equal(m.indices.length, 78029 * 3);
-  const n = normalize(m); assert.ok(Math.max(...bounds(n.positions).size) - 2 < 1e-5);
+test('ologramma tolto del tutto (27/12): niente 3D, niente QR del telefono', () => {
+  assert.ok(!existsSync(new URL('../js/live/ship3d.js', import.meta.url)));
+  const ui = readFileSync(new URL('../js/ui-live.js', import.meta.url), 'utf8');
+  assert.ok(!/lv-holo|ensure3d|api\/modello|lv-3d"/.test(ui));
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(!/pair-btn|\/abbina/.test(html));
 });

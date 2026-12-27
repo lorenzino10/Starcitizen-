@@ -1,4 +1,4 @@
-"""PONTE TELEMETRIA: vista, registro dei salti, codici Authenticator, ponte completo col simulatore."""
+"""PONTE TELEMETRIA: vista, registro dei salti, parola del telefono, ponte completo col simulatore."""
 import json
 import os
 import sys
@@ -11,7 +11,6 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "telemetria"))
 
-from navcom_tm import totp  # noqa: E402
 from navcom_tm.ponte import Accesso, Stato, gestore, lettore  # noqa: E402
 from navcom_tm.registro import Registro  # noqa: E402
 from navcom_tm.simulatore import Copione, avvia  # noqa: E402
@@ -88,24 +87,17 @@ def test_registro_salto_interrotto():
     assert 0 < s[0]["distanza_m"] < 26.4e9
 
 
-def test_totp_rfc6238():
-    import base64
-    s = base64.b32encode(b"12345678901234567890").decode().rstrip("=")
-    assert totp.codice(s, 59) == "287082"
-    assert totp.codice(s, 1111111109) == "081804"
-    assert totp.verifica(s, "287 082", 59 + 25)      # finestra di 30 s
-    assert not totp.verifica(s, "287082", 59 + 120)
-    assert totp.uri(s).startswith("otpauth://totp/NAVCOM:")
-
-
-def test_accesso_cookie_e_limite():
+def test_accesso_parola_cookie_e_limite(tmp_path):
     salvati = []
-    cfg = {}
-    a = Accesso(cfg, lambda c: salvati.append(dict(c)))
+    cfg = {"totp": "VECCHIO"}
+    f = tmp_path / "parola.txt"
+    a = Accesso(cfg, lambda c: salvati.append(dict(c)), file=str(f))
+    assert "totp" not in cfg and f.read_text().strip()   # QR/Authenticator spariti, parola creata
+    f.write_text("Astro Vento 42\n", encoding="utf-8")
     ora = 1_800_000_000
-    esito, ck = a.entra("10.0.0.5", "000000" if totp.codice(cfg["totp"], ora) != "000000" else "111111", ora)
-    assert esito.startswith("Codice sbagliato") and ck is None
-    esito, ck = a.entra("10.0.0.5", totp.codice(cfg["totp"], ora), ora)
+    esito, ck = a.entra("10.0.0.5", "sbagliata", ora)
+    assert esito.startswith("Parola sbagliata") and ck is None
+    esito, ck = a.entra("10.0.0.5", "  astro   vento 42 ", ora)     # maiuscole e spazi non contano
     assert esito == "ok" and "HttpOnly" in ck
     tok = ck.split(";")[0]
     assert a.valida(f"altro=1; {tok}", ora)
@@ -113,8 +105,11 @@ def test_accesso_cookie_e_limite():
     assert not a.valida(tok, ora + 31 * 86400)
     for _ in range(5):
         a.entra("10.0.0.9", "123", ora)
-    assert a.entra("10.0.0.9", totp.codice(cfg["totp"], ora), ora)[0].startswith("Troppi")
+    assert a.entra("10.0.0.9", "astro vento 42", ora)[0].startswith("Troppi")
     assert "sessioni" in salvati[-1] and tok.split("=")[1] not in json.dumps(salvati[-1])  # solo l'impronta
+    assert "astro" not in json.dumps(salvati[-1])                  # la parola non finisce in config.json
+    f.write_text("nuova-parola\n", encoding="utf-8")                # parola cambiata: fuori tutti
+    assert not a.valida(tok, ora)
 
 
 def test_ponte_completo_col_simulatore(tmp_path):

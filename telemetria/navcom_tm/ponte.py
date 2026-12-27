@@ -23,25 +23,22 @@ from urllib.parse import parse_qs, urlparse
 import grpc
 
 from . import SCHEMA, VERSIONE, _GEN  # noqa: F401
-from . import totp
 from .registro import Registro
 from .vista import Vista
 from sc.game.telemetry.v1 import api_pb2, api_pb2_grpc
 
 QUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # telemetria/
 WEB = os.path.join(os.path.dirname(QUI), "web")
-STATIC = os.path.join(QUI, "static")
 SESSIONE_GIORNI = 30
 SITO = "https://lorenzino10.github.io/Starcitizen-/"
 CACHE_SITO = os.path.join(QUI, "cache", "sito")
 DATI = os.path.join(QUI, "dati")
-CACHE_MODELLI = os.path.join(QUI, "cache", "modelli")
 # Ologrammi 3D ufficiali del sito RSI (holoviewer, formato OpenCTM). Si scaricano SOLO sul tuo PC, la
 # prima volta che apri la PLANCIA, e restano in telemetria/cache/modelli: mai nel repository (licenza CIG).
 # Il link della Liberator viene da un indice di terzi dei file del holoviewer: se RSI lo cambia, metti tu
 # un file <nome>.ctm in telemetria/cache/modelli/ (stesso nome della chiave qui sotto).
-MODELLI = {"anvil_liberator": "https://media.robertsspaceindustries.com/p05ngl04o8ezx/source.ctm"}
 CONFIG = os.path.join(DATI, "config.json")
+PAROLA = os.path.join(DATI, "parola.txt")  # parola per il telefono: la scrivi una volta, poi il telefono resta dentro
 ORIGINI = {"https://lorenzino10.github.io"}
 TIPI = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
@@ -229,7 +226,7 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
                 return self._json({"errore": "sconosciuto"}, 404)
             n = int(self.headers.get("Content-Length") or 0)
             dati = parse_qs(self.rfile.read(min(n, 1000)).decode(errors="ignore"))
-            esito, cookie = accesso.entra(self.client_address[0], (dati.get("codice") or [""])[0])
+            esito, cookie = accesso.entra(self.client_address[0], (dati.get("parola") or [""])[0])
             if esito == "ok":
                 self.send_response(303)
                 self.send_header("Set-Cookie", cookie)
@@ -242,8 +239,8 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
             # intestazione X-NAVCOM obbligatoria: un altro sito non puo' mandarla senza il permesso CORS del ponte
             if self.headers.get("X-NAVCOM") != "1" or not self._permesso():
                 if comandi:
-                    comandi.scrivi(percorso, "non_permesso", f"da {self.client_address[0]}: telefono non abbinato o codice scaduto")
-                return self._json({"errore": "non permesso", "messaggio": "Questo telefono non è abbinato (o il codice è scaduto): rifai l'accesso."}, 403)
+                    comandi.scrivi(percorso, "non_permesso", f"da {self.client_address[0]}: telefono senza parola (o parola cambiata)")
+                return self._json({"errore": "non permesso", "messaggio": "Questo telefono non è entrato (o hai cambiato la parola): ricarica la pagina e scrivi la parola."}, 403)
             n = int(self.headers.get("Content-Length") or 0)
             try:
                 dati = json.loads(self.rfile.read(min(n, 2000)) or b"{}")
@@ -279,18 +276,9 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
             q = parse_qs(u.query)
             if u.path == "/accedi":
                 return self._html(MODULO.format(msg="") if accesso else "<p>Il ponte è aperto solo a questo PC.</p>")
-            if u.path in ("/abbina", "/ponte/qrcode.js"):
-                if not self._locale() or not accesso:
-                    return self._html("<p>Il collegamento del telefono si fa solo dal PC dove gira il ponte, avviato dall'icona NAVCOM (modo LAN). Chiudi il ponte e riaprilo dall'icona.</p>", 403)
-                if u.path == "/ponte/qrcode.js":
-                    return self._statico("qrcode-generator-1.4.4.js", radice=STATIC)
-                if (q.get("nuovo") or [""])[0] == "1":
-                    accesso.rinnova()
-                tel = f"http://{ip_lan() or '127.0.0.1'}:{self.server.server_address[1]}/"
-                return self._html(ABBINA.format(uri=html.escape(accesso.uri()), segreto=html.escape(accesso.segreto_leggibile()), telefono=html.escape(tel)))
             if not self._permesso():
                 if u.path.startswith("/api/"):
-                    return self._json({"errore": "accesso: apri /accedi e inserisci il codice di Google Authenticator"}, 401)
+                    return self._json({"errore": "accesso: apri /accedi e scrivi la parola di parola.txt"}, 401)
                 self.send_response(303)
                 self.send_header("Location", "/accedi")
                 self.end_headers()
@@ -315,19 +303,6 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
                     except ValueError:
                         sc = None
                     return self._json(sc or {"errore": "non trovata"}, 200 if sc else 404)
-                if u.path == "/api/modello":
-                    b, esito = modello((q.get("nave") or [""])[0])
-                    if b is None:
-                        return self._json({"errore": esito}, 404)
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/octet-stream")
-                    self.send_header("Cache-Control", "private, max-age=86400")
-                    self.send_header("X-Esito", esito)
-                    self._cors()
-                    self.send_header("Content-Length", str(len(b)))
-                    self.end_headers()
-                    self.wfile.write(b)
-                    return
                 if u.path == "/api/azioni":
                     if not comandi:
                         return self._json({"attivi": False, "azioni": []})
@@ -404,41 +379,62 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
     return G
 
 
-class Accesso:
-    """Accesso dal telefono: codice Google Authenticator una volta, poi cookie per 30 giorni.
-    Segreto e impronte delle sessioni stanno in telemetria/dati/config.json (mai su GitHub)."""
+PAROLE = ("astro", "cometa", "drake", "vento", "nebbia", "stella", "luna", "rotta", "stiva", "quantum", "orbita", "pianeta",
+          "aurora", "falco", "lince", "corsa", "faro", "porto", "scudo", "radar", "polvere", "ghiaccio", "fuoco", "tempesta")
 
-    def __init__(self, cfg, salva):
-        self.cfg, self._salva = cfg, salva
+
+def nuova_parola():
+    return f"{secrets.choice(PAROLE)}-{secrets.choice(PAROLE)}-{secrets.randbelow(90) + 10}"
+
+
+def norm_parola(p):
+    return " ".join(str(p or "").strip().lower().split())
+
+
+class Accesso:
+    """Accesso dal telefono: la parola scritta in telemetria/dati/parola.txt (sul PC, mai su GitHub).
+    La scrivi una volta sul telefono, poi resta dentro con un cookie per 30 giorni. Se cambi la parola nel file,
+    tutti i telefoni devono riscriverla. Le impronte delle sessioni stanno in config.json."""
+
+    def __init__(self, cfg, salva, file=PAROLA):
+        self.cfg, self._salva, self.file = cfg, salva, file
         self._errori = {}
         self._lock = threading.Lock()
-        if not cfg.get("totp"):
-            self.rinnova()
+        self.cfg.pop("totp", None)
+        if not norm_parola(self._leggi()):
+            os.makedirs(os.path.dirname(self.file), exist_ok=True)
+            with open(self.file, "w", encoding="utf-8") as fh:
+                fh.write(nuova_parola() + "\n")
 
-    def rinnova(self):
-        with self._lock:
-            self.cfg["totp"] = totp.nuovo_segreto()
-            self.cfg["sessioni"] = {}
-            self._salva(self.cfg)
+    def _leggi(self):
+        try:
+            with open(self.file, encoding="utf-8-sig") as fh:
+                return fh.readline()
+        except OSError:
+            return ""
 
-    def uri(self):
-        return totp.uri(self.cfg["totp"])
+    def parola(self):
+        return norm_parola(self._leggi())
 
-    def segreto_leggibile(self):
-        s = self.cfg["totp"]
-        return " ".join(s[i:i + 4] for i in range(0, len(s), 4))
+    def _impronta(self):
+        return hashlib.sha256(("navcom:" + self.parola()).encode()).hexdigest()
 
-    def entra(self, ip, codice, ora=None):
+    def entra(self, ip, parola, ora=None):
         ora = time.time() if ora is None else ora
         with self._lock:
             recenti = [t for t in self._errori.get(ip, []) if ora - t < 60]
             if len(recenti) >= 5:
                 self._errori[ip] = recenti
-                return "Troppi codici sbagliati: aspetta un minuto.", None
-            if not totp.verifica(self.cfg["totp"], codice, ora):
+                return "Troppi tentativi sbagliati: aspetta un minuto.", None
+            giusta = self.parola()
+            if not giusta or not secrets.compare_digest(norm_parola(parola).encode(), giusta.encode()):
                 self._errori[ip] = recenti + [ora]
-                return "Codice sbagliato o scaduto: riprova con quello nuovo.", None
+                return "Parola sbagliata: è quella scritta in telemetria\\dati\\parola.txt sul PC.", None
             tok = secrets.token_urlsafe(32)
+            imp = self._impronta()
+            if self.cfg.get("parola_h") != imp:  # parola cambiata: fuori tutti i vecchi telefoni
+                self.cfg["sessioni"] = {}
+                self.cfg["parola_h"] = imp
             ses = {k: v for k, v in self.cfg.get("sessioni", {}).items() if v > ora}
             ses[hashlib.sha256(tok.encode()).hexdigest()] = ora + SESSIONE_GIORNI * 86400
             self.cfg["sessioni"] = ses
@@ -449,6 +445,8 @@ class Accesso:
         if not intestazione:
             return False
         ora = time.time() if ora is None else ora
+        if self.cfg.get("parola_h") != self._impronta():
+            return False
         for pezzo in intestazione.split(";"):
             k, _, v = pezzo.strip().partition("=")
             if k == "navcom_ponte" and v:
@@ -464,22 +462,9 @@ button,a.b{{display:block;width:100%;margin-top:14px;padding:14px;border-radius:
 .err{{color:#FFB4A0}}.n{{color:#8FA3BF;font-size:14px}}code{{font-size:15px;color:#9FDCFF;word-break:break-all}}#qr svg{{background:#fff;padding:10px;border-radius:8px}}</style></head>
 <body><main>{corpo}</main></body></html>"""
 
-MODULO = """<h1>Ponte NAVCOM</h1><p>Apri Google Authenticator e scrivi il codice di <b>NAVCOM</b>.</p>
-<form method="post" action="/accedi"><input name="codice" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{{6,7}}" maxlength="7" required autofocus>
-<button type="submit">Entra</button></form><p class="err">{msg}</p><p class="n">Il telefono resta abbinato per 30 giorni.</p>"""
-
-ABBINA = """<p><a class="b" href="/" style="display:inline-block;margin-bottom:6px">← TORNA A NAVCOM</a></p><h1>📱 Collega il telefono</h1>
-<p class="n">Telefono e PC sullo stesso Wi-Fi di casa. Si fa una volta sola (il telefono resta ricordato 30 giorni).</p>
-<div class="due"><div><h2>1 · Google Authenticator</h2><p>Apri Authenticator, tocca <b>+</b> › <b>Scansiona un codice QR</b> e inquadra questo:</p>
-<div id="qr1"></div><p class="n">Se non riesci: "Inserisci una chiave" e scrivi <code>{segreto}</code></p></div>
-<div><h2>2 · Apri NAVCOM</h2><p>Inquadra questo con la <b>fotocamera</b> del telefono e apri il link:</p>
-<div id="qr2"></div><p><code>{telefono}</code></p><p>Scrivi il codice a 6 cifre di Authenticator e sei dentro.</p></div></div>
-<p><a class="b" href="/">Fatto: vai a NAVCOM su questo PC</a> &nbsp; <a class="n" href="/abbina?nuovo=1">Nuovo segreto (scollega tutti i telefoni)</a></p>
-<style>.due{{display:flex;flex-wrap:wrap;gap:30px}}.due>div{{flex:1 1 280px}}h2{{font-size:1rem;color:#3fd0ff}}#qr1 svg,#qr2 svg{{background:#fff;padding:8px}}</style>
-<script src="/ponte/qrcode.js"></script><script>
-function qr(id,t){{var q=qrcode(0,'M');q.addData(t);q.make();document.getElementById(id).innerHTML=q.createSvgTag(6,0);}}
-qr('qr1',"{uri}".replace(/&amp;/g,'&'));qr('qr2',"{telefono}");</script>"""
-
+MODULO = """<h1>Ponte NAVCOM</h1><p>Scrivi la <b>parola</b> che trovi sul PC nel file <code>telemetria\\dati\\parola.txt</code> (la stampa anche la finestra del ponte).</p>
+<form method="post" action="/accedi"><input name="parola" autocomplete="current-password" autocapitalize="none" spellcheck="false" maxlength="80" required autofocus style="letter-spacing:.05em;font-size:22px">
+<button type="submit">Entra</button></form><p class="err">{msg}</p><p class="n">Si scrive una volta: il telefono resta dentro 30 giorni. Se cambi la parola nel file, va riscritta.</p>"""
 
 def scarica_sito(base, rel, timeout=6):
     """Prende un file dal sito NAVCOM e lo tiene in cache; offline usa la copia in cache."""
@@ -506,35 +491,6 @@ def scarica_sito(base, rel, timeout=6):
             return fh.read()
     except OSError:
         return None
-
-
-def chiave_modello(nome):
-    return re.sub(r"[^a-z0-9]+", "_", (nome or "").lower()).strip("_")
-
-
-def modello(nome, timeout=30, limite=40 * 1024 * 1024):
-    """(byte, esito): l'ologramma della nave dalla cache, oppure scaricato ora dal sito RSI."""
-    import urllib.request
-    k = chiave_modello(nome)
-    dest = os.path.join(CACHE_MODELLI, k + ".ctm")
-    if os.path.exists(dest):
-        with open(dest, "rb") as fh:
-            return fh.read(), "cache"
-    url = MODELLI.get(k)
-    if not url:
-        return None, "nessun ologramma conosciuto per questa nave"
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "NAVCOM-ponte"}), timeout=timeout) as r:
-            b = r.read(limite + 1)
-        if len(b) > limite or not b.startswith(b"OCTM"):
-            return None, "il file scaricato non e' un modello OpenCTM"
-        os.makedirs(CACHE_MODELLI, exist_ok=True)
-        with open(dest + ".tmp", "wb") as fh:
-            fh.write(b)
-        os.replace(dest + ".tmp", dest)
-        return b, "scaricato"
-    except (OSError, ValueError) as e:
-        return None, f"download non riuscito: {e}"
 
 
 def carica_config():
@@ -609,13 +565,12 @@ def main(argv=None):
     print(f" Gioco: {indirizzo}")
     print(f" NAVCOM su questo PC:  http://127.0.0.1:{a.porta}/")
     if a.lan:
-        print(f" NAVCOM sul telefono:  http://{ip_lan() or 'IP-DEL-PC'}:{a.porta}/   (solo Wi-Fi di casa, codice Google Authenticator)")
-        print(f" Abbina il telefono:   apri http://127.0.0.1:{a.porta}/abbina su QUESTO PC e scansiona il QR")
+        print(f" NAVCOM sul telefono:  http://{ip_lan() or 'IP-DEL-PC'}:{a.porta}/   (solo Wi-Fi di casa)")
+        print(f" Parola per il telefono: {accesso.parola()}   (la cambi in {PAROLA})")
     print(" Per chiudere: chiudi questa finestra o premi Ctrl+C.\n")
-    if not a.no_browser:  # la prima volta col telefono si apre la pagina con i QR, poi NAVCOM
+    if not a.no_browser:
         import webbrowser
-        primo = a.lan and not cfg.get("sessioni")
-        threading.Timer(1.5, webbrowser.open, args=(f"http://127.0.0.1:{a.porta}/{'abbina' if primo else ''}",)).start()
+        threading.Timer(1.5, webbrowser.open, args=(f"http://127.0.0.1:{a.porta}/",)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
