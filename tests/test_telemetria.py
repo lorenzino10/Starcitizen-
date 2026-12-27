@@ -112,6 +112,71 @@ def test_accesso_parola_cookie_e_limite(tmp_path):
     assert not a.valida(tok, ora)
 
 
+def _scendi(v):
+    """Stesso frame, ma sei sceso dalla nave (il gioco non manda piu' il veicolo)."""
+    v = json.loads(json.dumps(v))
+    v["nave"] = None
+    return v
+
+
+def test_parcheggio_quando_scendi():
+    r = Registro()
+    righe = giro(durata=1.0)
+    for t, v in righe:
+        r.registra(v, t)
+    # a bordo: la nave c'e' come "a bordo", nessuna riga salvata ancora
+    p = r.parcheggi()
+    assert len(p) == 1 and p[0]["stato"] == "a bordo" and p[0]["id"] is None
+    t, v = righe[-1]
+    r.registra(_scendi(v), t + 250)
+    p = r.parcheggi()
+    assert len(p) == 1
+    a = p[0]
+    assert (a["nave"], a["classe"], a["luogo_nome"], a["fonte"]) == ("Anvil Liberator", "ANVL_Liberator", "Port Tressler", "gioco")
+    assert a["catena"] == "Stanton › microTech › Port Tressler"
+    assert a["stato"] == "in movimento"  # il simulatore va a 210 m/s anche da fermo
+    # risali e riscendi nello stesso posto: niente riga nuova, solo l'ora
+    r.registra(v, t + 500)
+    r.registra(_scendi(v), t + 900)
+    p = r.parcheggi()
+    assert len(p) == 1 and p[0]["t_ms"] == t + 900
+
+
+def test_parcheggio_a_terra_distrutta_e_gioco_chiuso():
+    r = Registro()
+    t, v = giro(durata=0.3)[0]
+    v = json.loads(json.dumps(v))
+    v["nave"]["volo"]["a_terra"], v["nave"]["volo"]["velocita"] = True, 0
+    r.registra(v, t)
+    r.registra(_scendi(v), t + 100)
+    assert r.parcheggi()[0]["stato"] == "a terra"
+    # seconda nave: crolla
+    w = json.loads(json.dumps(v))
+    w["nave"].update(nome="Drake Ironclad", classe="DRAK_Ironclad", scafo=0.0)
+    r.registra(w, t + 200)
+    r.registra(_scendi(w), t + 300)
+    assert {x["nave"]: x["stato"] for x in r.parcheggi()} == {"Drake Ironclad": "distrutta", "Anvil Liberator": "a terra"}
+    # sali sulla Liberator, il gioco si chiude (stream finito)
+    r.registra(v, t + 400)
+    r.flusso_chiuso(t + 500)
+    assert r.parcheggi()[0]["stato"] == "gioco chiuso a bordo"
+    # buco di oltre un minuto nei frame mentre sei a bordo = gioco chiuso a bordo, all'ora dell'ultimo frame
+    r.registra(v, t + 600)
+    r.registra(v, t + 600 + 120_000)
+    assert [x["stato"] for x in r.parcheggi()][:2] == ["a bordo", "gioco chiuso a bordo"]
+
+
+def test_parcheggio_a_mano():
+    r = Registro()
+    a = r.parcheggio_a_mano({"azione": "aggiungi", "nave": "Crusader Hercules C2", "luogo": "Lorville", "nota": "hangar 07", "stato": "nell'hangar"}, 1000)
+    assert a["fonte"] == "a mano" and a["stato"] == "nell'hangar" and a["nota"] == "hangar 07"
+    assert r.parcheggio_a_mano({"azione": "nota", "id": a["id"], "nota": "pad 3"}, 2000)["nota"] == "pad 3"
+    assert r.parcheggio_a_mano({"azione": "aggiungi", "nave": ""}, 1) is None
+    assert r.parcheggio_a_mano({"azione": "boh", "id": a["id"]}, 1) is None
+    r.parcheggio_a_mano({"azione": "togli", "id": a["id"]}, 3000)
+    assert r.parcheggi() == []
+
+
 def test_ponte_completo_col_simulatore(tmp_path):
     sim, porta_g = avvia(porta=0, passphrase="segreta", copione=Copione(viaggio_s=2, fermo_s=1))
     stato, reg, ferma = Stato(), Registro(str(tmp_path / "r.sqlite3")), threading.Event()
@@ -136,6 +201,10 @@ def test_ponte_completo_col_simulatore(tmp_path):
         assert b"NAVCOM" in urllib.request.urlopen(base + "/").read()
         with pytest.raises(urllib.error.HTTPError):
             urllib.request.urlopen(base + "/../telemetria/dati/config.json")
+        assert json.load(urllib.request.urlopen(base + "/api/parcheggi"))[0]["stato"] == "a bordo"
+        req = urllib.request.Request(base + "/api/parcheggio", method="POST", data=json.dumps({"azione": "aggiungi", "nave": "Ursa", "luogo": "Lorville"}).encode(),
+                                     headers={"Content-Type": "application/json", "X-NAVCOM": "1"})
+        assert json.load(urllib.request.urlopen(req))["riga"]["nave"] == "Ursa"
     finally:
         ferma.set()
         srv.shutdown()

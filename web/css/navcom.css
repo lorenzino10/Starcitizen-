@@ -1180,3 +1180,26 @@ body.lv-t-rsi #tab-live, body.lv-t-rsi.lv-cockpit {
 body.lv-t-rsi #tab-live { background: radial-gradient(ellipse at 50% 0%, #0b1a28, #03080d 70%); }
 body.lv-t-rsi.lv-cockpit { background: #03080d; }
 body.lv-t-rsi #tab-live .lv-chip.ok, body.lv-t-rsi #tab-live .lv-op.up { color: #03121d; }
+
+/* 🅿 NAVI (4.8.0) */
+.nv-bar h2 { margin: 0 0 4px; }
+.nv-bar input { max-width: 520px; }
+.nv-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin: 10px 0; }
+.nv-card { background: #07111b; border: 1px solid var(--line); border-left: 4px solid var(--cyan); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+.nv-card.nv-distrutta { border-left-color: var(--red, #ff5a5a); }
+.nv-card.nv-abordo { border-left-color: var(--green, #4ee08a); }
+.nv-card.nv-giocochiusoabordo, .nv-card.nv-inmovimento, .nv-card.nv-nellospazio { border-left-color: var(--amber); }
+.nv-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.nv-ico { font-size: 1.3rem; }
+.nv-ship { font-size: 1.05rem; }
+.nv-src { margin-left: auto; font-size: .75rem; color: var(--dim); }
+.nv-where { font-size: 1.45rem; color: var(--amber); line-height: 1.2; }
+.nv-chain, .nv-when { font-size: .85rem; }
+.nv-note { font-size: .9rem; }
+.nv-act { display: flex; gap: 6px; margin-top: 4px; }
+.nv-edit { display: flex; gap: 6px; } .nv-edit input { flex: 1; margin: 0; }
+.nv-hist { margin: 4px 0 0; padding-left: 16px; font-size: .85rem; }
+.nv-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.nv-add input, .nv-add select, .nv-add button { width: auto; margin: 0; }
+.nv-add input { flex: 1 1 180px; }
+#nv-msg:empty { display: none; }
