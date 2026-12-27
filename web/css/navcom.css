@@ -1059,8 +1059,8 @@ body.lv-cockpit { background: #050b09; }
 #tab-live .lv-note { font-size: .78rem; margin: 8px 0 0; }
 /* tasti */
 #tab-live button { font-family: "Inter Display", "Segoe UI", system-ui, sans-serif; font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
-  color: var(--lg); background: linear-gradient(#10241f, #0a1714); border: 2px solid var(--lg2); border-radius: 8px; box-shadow: inset 0 1px 0 #1d4a3e, 0 3px 0 #000; }
-#tab-live button:hover { border-color: var(--lg); background: linear-gradient(#143029, #0c1d18); }
+  color: var(--lg); background: linear-gradient(var(--lbtn2, #10241f), var(--lbtn, #0a1714)); border: 2px solid var(--lg2); border-radius: 8px; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lg) 25%, transparent), 0 3px 0 #000; }
+#tab-live button:hover { border-color: var(--lg); background: linear-gradient(color-mix(in srgb, var(--lg) 14%, var(--lbtn, #0c1d18)), var(--lbtn, #0c1d18)); }
 #tab-live button.lv-readybtn, #tab-live .lv-nav button[aria-selected="true"], #tab-live .lv-pages button.on { background: var(--lg); color: #04140f; border-color: var(--lg); text-shadow: none; }
 #tab-live button.lv-w { color: #ffb347; border-color: #ffb347; background: repeating-linear-gradient(-45deg, #2a1a08 0 8px, #120d06 8px 16px); }
 #tab-live button.lv-armed { color: #120d06; background: #ffb347; border-color: #ffb347; animation: lv-blink .6s steps(2) infinite; }
@@ -1120,10 +1120,10 @@ body.lv-cockpit .lv-state { display: none; }
 
 /* PROSSIMA DESTINAZIONE (dal PIANO DI VOLO) */
 .lv-nx { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) auto; gap: 14px; align-items: center; margin-top: 4px; }
-#tab-live .lv-nxname { color: #fff; text-shadow: 0 0 14px rgba(53,230,180,.55); overflow-wrap: anywhere; }
+#tab-live .lv-nxname { color: #fff; text-shadow: 0 0 14px color-mix(in srgb, var(--lg) 55%, transparent); overflow-wrap: anywhere; }
 .lv-nxops p { margin: 4px 0; font-size: 1.15rem; } .lv-nxops small { color: var(--dim); }
 .lv-op { display: inline-block; padding: 3px 9px; border-radius: 4px; font-size: .72rem; font-weight: 700; letter-spacing: .08em; }
-.lv-op.dn { background: #ffb347; color: #1a0f00; } .lv-op.up { background: #35e6b4; color: #04140f; }
+.lv-op.dn { background: #ffb347; color: #1a0f00; } .lv-op.up { background: var(--lg, #35e6b4); color: #04140f; }
 .lv-nxact { display: flex; flex-direction: column; gap: 8px; align-items: stretch; min-width: 200px; }
 #tab-live .lv-nxdone { min-height: 52px; font-weight: 800; letter-spacing: .08em; }
 #tab-live .lv-chip.warn { border-color: #ffb347; color: #ffb347; }
@@ -1137,3 +1137,42 @@ body.lv-cockpit .lv-state { display: none; }
 /* 4.5.0: schede tolte dal menu e i loro pulsanti di collegamento */
 .tab.removed { display: none !important; }
 #at-c-di, #at-c-mcda, #at-c-mcto, #ex-full { display: none !important; }
+
+/* 27/12: scorciatoie grandi in alto (ENERGIA, COMUNICAZIONI, ALTRO) e tasti della NAVE più grandi */
+.lv-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 10px; }
+#tab-live .lv-quick button { min-height: 64px; font-size: 1.05rem; font-weight: 800; letter-spacing: .12em; }
+#tab-live .lv-pg-nave .lv-cmdgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+#tab-live .lv-pg-nave .lv-cmdgrid button { min-height: 72px; font-size: 1rem; }
+@container (min-width: 1250px) { #tab-live .lv-pg-nave .lv-cmdgrid { grid-template-columns: 1fr; } #tab-live .lv-pg-nave .lv-cmdgrid button { min-height: 66px; } }
+@container (max-width: 640px) { #tab-live .lv-pg-nave .lv-cmdgrid { grid-template-columns: 1fr 1fr; } #tab-live .lv-quick button { min-height: 54px; font-size: .85rem; letter-spacing: .06em; } }
+
+/* ---- ASPETTO SECONDO IL COSTRUTTORE (27/12): Anvil verde (base), Drake ambra, Aegis bianco/rosso, RSI azzurro ---- */
+body.lv-t-drake #tab-live, body.lv-t-drake.lv-cockpit {
+  --lg: #ffa31a; --lg2: #b86e0c; --ldim: #7a4a0e; --ltxt: #ffe9c7; --lbg: #120c05; --lbtn: #140d05; --lbtn2: #22170a;
+  --panel: #120c05; --line: #b86e0c; --text: #ffe9c7; --dim: #a8783a; --cyan: #ffa31a; --accent: #ffa31a; --green: #ffa31a; }
+body.lv-t-drake #tab-live { background: repeating-linear-gradient(0deg, rgba(255,163,26,.025) 0 2px, transparent 2px 4px), radial-gradient(ellipse at 50% 0%, #1a1006, #070402 70%); }
+body.lv-t-drake.lv-cockpit { background: #070402; }
+body.lv-t-drake #tab-live .panel, body.lv-t-drake #tab-live .lv-bx { border-radius: 0; border-width: 3px; box-shadow: inset 0 0 0 2px #0b0703, inset 0 0 26px rgba(255,163,26,.07); clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px)); }
+body.lv-t-drake #tab-live button { border-radius: 0; }
+body.lv-t-drake #tab-live .lv-num, body.lv-t-drake #tab-live .lv-xl, body.lv-t-drake #tab-live .lv-l, body.lv-t-drake #tab-live .lv-m, body.lv-t-drake #tab-live .lv-mono { text-shadow: 0 0 9px rgba(255,163,26,.5); }
+body.lv-t-drake #tab-live button.lv-w { color: #ff5a3c; border-color: #ff5a3c; background: repeating-linear-gradient(-45deg, #2a0c06 0 8px, #120604 8px 16px); }
+body.lv-t-drake #tab-live button.lv-armed { color: #120604; background: #ff5a3c; border-color: #ff5a3c; }
+body.lv-t-drake #tab-live .lv-chip.ok, body.lv-t-drake #tab-live .lv-op.up { color: #1a0f00; }
+body.lv-t-drake .lv-op.dn { background: #ff5a3c; }
+
+body.lv-t-aegis #tab-live, body.lv-t-aegis.lv-cockpit {
+  --lg: #e8eef2; --lg2: #8b98a3; --ldim: #4c5660; --ltxt: #ffffff; --lbg: #0b0d0f; --lbtn: #0f1215; --lbtn2: #1a1f24;
+  --panel: #0b0d0f; --line: #8b98a3; --text: #ffffff; --dim: #8b98a3; --cyan: #e8eef2; --accent: #ff3b3b; --green: #e8eef2; }
+body.lv-t-aegis #tab-live { background: radial-gradient(ellipse at 50% 0%, #15191d, #050607 70%); }
+body.lv-t-aegis.lv-cockpit { background: #050607; }
+body.lv-t-aegis #tab-live .panel, body.lv-t-aegis #tab-live .lv-bx { border-width: 1px; border-radius: 2px; }
+body.lv-t-aegis #tab-live .lv-chip.ok, body.lv-t-aegis #tab-live .lv-op.up, body.lv-t-aegis #tab-live button.lv-readybtn { color: #0b0d0f; }
+body.lv-t-aegis #tab-live button.lv-w { color: #ff3b3b; border-color: #ff3b3b; background: repeating-linear-gradient(-45deg, #250808 0 8px, #0f0404 8px 16px); }
+body.lv-t-aegis #tab-live button.lv-armed { color: #0f0404; background: #ff3b3b; border-color: #ff3b3b; }
+
+body.lv-t-rsi #tab-live, body.lv-t-rsi.lv-cockpit {
+  --lg: #4fc3ff; --lg2: #2a7fb0; --ldim: #1d4f6e; --ltxt: #e2f5ff; --lbg: #061019; --lbtn: #07131e; --lbtn2: #0e2234;
+  --panel: #061019; --line: #2a7fb0; --text: #e2f5ff; --dim: #5a95b8; --cyan: #4fc3ff; --accent: #4fc3ff; --green: #4fc3ff; }
+body.lv-t-rsi #tab-live { background: radial-gradient(ellipse at 50% 0%, #0b1a28, #03080d 70%); }
+body.lv-t-rsi.lv-cockpit { background: #03080d; }
+body.lv-t-rsi #tab-live .lv-chip.ok, body.lv-t-rsi #tab-live .lv-op.up { color: #03121d; }

@@ -30,8 +30,13 @@ def _nome(n, i):
 class Copione:
     """Stato del giro in funzione del tempo: fermo 8 s, allinea 3 s, viaggio `viaggio_s` s, raffredda 2 s."""
 
-    def __init__(self, viaggio_s=20.0, fermo_s=8.0, incidente=False):
+    NAVI = {"liberator": ("Anvil Liberator", "ANVL_Liberator", "Anvil Aerospace"),
+            "ironclad": ("Drake Ironclad", "DRAK_Ironclad", "Drake Interplanetary"),
+            "eclipse": ("Aegis Eclipse", "AEGS_Eclipse", "Aegis Dynamics")}
+
+    def __init__(self, viaggio_s=20.0, fermo_s=8.0, incidente=False, nave="liberator"):
         self.viaggio_s, self.fermo_s, self.incidente = viaggio_s, fermo_s, incidente
+        self.nave = self.NAVI.get(nave, self.NAVI["liberator"])
         self.t0 = time.monotonic()
         self.seq = 0
         # tasti della PLANCIA (solo nel simulatore cambiano qualcosa che si vede subito)
@@ -84,7 +89,7 @@ class Copione:
             d.current_objective.text = f"Consegna il carico a {GIRO[j][0]}"
             d.objectives_completed, d.objectives_total = 1, 3
         v = f.vehicle.state
-        v.name, v.class_name, v.manufacturer = "Anvil Liberator", "ANVL_Liberator", "Anvil Aerospace"
+        v.name, v.class_name, v.manufacturer = self.nave
         v.type = T.VEHICLE_TYPE_SPACESHIP
         v.lights_enabled = self.tasti["v_lights"]
         v.doors.open_state = T.VehicleDoorState.DOOR_OPEN_STATE_OPENED if self.tasti["v_toggle_all_doors"] else T.VehicleDoorState.DOOR_OPEN_STATE_CLOSED

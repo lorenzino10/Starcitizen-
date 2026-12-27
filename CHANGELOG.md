@@ -1,5 +1,11 @@
 # Registro delle modifiche
 
+## 4.6.1-web — plancia ridisegnata
+
+- Via MODO NAV, MODO SCM, CAMBIA MODO dalla pagina NAVE e "chiama il bersaglio" da COMUNICAZIONI (restano in ALTRO › TUTTI). VTOL resta.
+- ENERGIA, COMUNICAZIONI e ALTRO grandi in alto, tasti della NAVE più grandi, barra in basso invariata.
+- L'aspetto segue il costruttore della nave su cui sei: Anvil verde, Drake ambra squadrato, Aegis bianco/rosso, RSI azzurro. Simulatore con NAVE=ironclad/eclipse.
+
 ## 4.6.0-web — telemetria LIVE + 4.5.0 insieme
 
 - Unite la 4.5.0 (scarico a stiva piena, casse da 32, Ironclad) e il lavoro di telemetria (LIVE, plancia Liberator, pulizia menu 4.4.1).
