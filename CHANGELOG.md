@@ -1,5 +1,10 @@
 # Registro delle modifiche
 
+## 4.6.3-web — tasti grandi e diario dei tasti
+
+- Tasti grandi (72 px) su tutte le pagine della plancia, non solo NAVE; assistenze più alte.
+- Il ponte scrive ogni tasto premuto e la risposta del gioco in telemetria/dati/tasti.log (solo sul PC), anche quando il telefono non è abbinato.
+
 ## 4.6.2-web — tocchi sulla plancia
 
 - La plancia si ridisegnava a ogni dato del gioco (fino a 20 volte al secondo): un tocco col dito poteva finire su un tasto appena sostituito e andare perso (assistenze che "non cambiano mai"). Ora non si ridisegna col dito giù e al massimo 5 volte al secondo, e solo se è cambiato qualcosa.
