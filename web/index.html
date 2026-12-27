@@ -26,6 +26,7 @@
     <button role="tab" data-tab="flight" class="active">🧭 PIANO DI VOLO</button>
     <button role="tab" data-tab="live">📡 LIVE</button>
     <button role="tab" data-tab="mining">⛏ MINING</button>
+    <button role="tab" data-tab="fleet">🅿 NAVI</button>
     <button role="tab" data-tab="shop">💰 NEGOZIO</button>
     <button role="tab" data-tab="atlas">🌌 MAPPA</button></span>
   <span class="tabgroup tg-more"><small>ALTRO</small>
@@ -108,6 +109,26 @@
     <span id="mn-meta" class="dim"></span>
   </div>
   <div class="panel" id="mn-body"><p class="hint">Carico i dati di mining…</p></div>
+</section>
+
+<section id="tab-fleet" class="tab nv">
+  <div class="panel nv-bar">
+    <h2>🅿 DOVE SONO LE MIE NAVI</h2>
+    <p id="nv-status" class="dim"></p>
+    <input id="nv-q" type="search" placeholder="Cerca: nave, posto o nota (es. Hercules, Lorville, hangar)">
+  </div>
+  <div class="nv-list" id="nv-list"></div>
+  <p class="err" id="nv-msg"></p>
+  <form class="panel nv-add" id="nv-add" autocomplete="off">
+    <b>＋ AGGIUNGI A MANO</b>
+    <input id="nv-nave" list="nv-ships" placeholder="nave (es. Crusader Hercules C2)">
+    <input id="nv-luogo" list="nv-places" placeholder="dove (es. Lorville, Port Tressler)">
+    <select id="nv-stato"></select>
+    <input id="nv-nota" placeholder="nota (hangar, pad…) facoltativa">
+    <button type="submit" class="primary">SALVA</button>
+    <datalist id="nv-ships"></datalist><datalist id="nv-places"></datalist>
+  </form>
+  <p class="hint">Col ponte telemetria acceso (icona NAVCOM sul desktop) la nave si segna da sola quando scendi, quando chiudi il gioco a bordo o se crolla. Il gioco non dice il numero dell'hangar o del pad: scrivilo nella nota. Le navi segnate dal gioco restano sul PC (telemetria/dati), le vedi anche dal telefono collegato al ponte.</p>
 </section>
 
 <section id="tab-shop" class="tab sh">

@@ -2,7 +2,8 @@
  - salti quantum: da dove, verso dove, distanza, durata, carburante quantum usato, nave;
  - luoghi visitati (ogni volta che cambia il luogo piu' interno);
  - saldo aUEC quando cambia;
- - SCATOLA NERA: gli ultimi 2 minuti (2 campioni al secondo) quando muori, finisci a terra o la nave crolla.
+ - SCATOLA NERA: gli ultimi 2 minuti (2 campioni al secondo) quando muori, finisci a terra o la nave crolla;
+ - PARCHEGGI: dove hai lasciato ogni nave (quando scendi, chiudi il gioco a bordo o la nave crolla).
 Niente esce dal PC. I tempi sono quelli dell'orologio del PC (ms)."""
 from __future__ import annotations
 
@@ -19,12 +20,16 @@ CREATE TABLE IF NOT EXISTS visite (id INTEGER PRIMARY KEY, t_ms INTEGER, luogo_i
 CREATE TABLE IF NOT EXISTS saldo (id INTEGER PRIMARY KEY, t_ms INTEGER, valore INTEGER, luogo TEXT);
 CREATE TABLE IF NOT EXISTS scatole (id INTEGER PRIMARY KEY, t_ms INTEGER, motivo TEXT, nave TEXT, luogo TEXT, campioni TEXT);
 CREATE TABLE IF NOT EXISTS sessioni (id INTEGER PRIMARY KEY, inizio_ms INTEGER, fine_ms INTEGER, saldo_inizio INTEGER, saldo_fine INTEGER);
+CREATE TABLE IF NOT EXISTS parcheggi (id INTEGER PRIMARY KEY, t_ms INTEGER, nave TEXT, classe TEXT, costruttore TEXT, tipo TEXT,
+  luogo_id TEXT, luogo_nome TEXT, catena TEXT, stato TEXT, fonte TEXT, nota TEXT, tolta INTEGER DEFAULT 0);
 """
 PAUSA_SESSIONE_MS = 10 * 60_000   # piu' di 10 minuti senza frame in gioco = sessione nuova
 SCATOLA_MS = 120_000             # la scatola nera tiene gli ultimi 2 minuti
 SCATOLA_PASSO_MS = 500            # un campione ogni mezzo secondo
 SCATOLA_PAUSA_MS = 60_000         # dopo un salvataggio, il successivo solo fra un minuto
 FINESTRA_MS = 120_000             # carburante/scafo saliti entro 2 minuti dal pagamento = rifornimento/riparazione
+BUCO_MS = 60_000                  # piu' di un minuto senza frame mentre eri a bordo = gioco chiuso a bordo
+STATI_PARCHEGGIO = ("a terra", "nello spazio", "nell'hangar", "distrutta", "gioco chiuso a bordo", "in movimento")
 
 
 def _piu_interno(io):
@@ -60,6 +65,8 @@ class Registro:
         self._scatola_ultima = -SCATOLA_PAUSA_MS
         self._scafo_prima = None
         self._ultima_nave = None
+        self._a_bordo = None        # ultima nave in cui eri, con il luogo: diventa un parcheggio quando scendi
+        self._ultimo_frame = None
 
     # ------------------------------------------------------------------ ingresso
     def registra(self, v: dict, ora_ms: int):
@@ -70,6 +77,7 @@ class Registro:
             self._saldo(v, ora_ms)
             self._scatola(v, ora_ms)
             self._salti(v, ora_ms)
+            self._parcheggi(v, ora_ms)
 
     def _luoghi(self, v, t):
         p = _piu_interno(v.get("io"))
@@ -204,6 +212,113 @@ class Registro:
              (dist - (rest or 0)) if (dist and not completo) else dist, a["eta0"], a["qt0"], qt_fine, 1 if completo else 0))
         self._db.commit()
         self._attesa_arrivo = (cur.lastrowid, t)
+
+    # ------------------------------------------------------------------ parcheggi
+    def _parcheggi(self, v, t):
+        if self._a_bordo and self._ultimo_frame is not None and t - self._ultimo_frame > BUCO_MS:
+            self._lascia(self._a_bordo, self._ultimo_frame, "gioco chiuso a bordo")   # buco nei frame: il gioco si e' chiuso
+        self._ultimo_frame = t
+        nave = v.get("nave")
+        in_gioco = v.get("gioco") == "in_gioco"
+        if nave and in_gioco and (nave.get("nome") or nave.get("classe")):
+            io = v.get("io") or {}
+            prima = self._a_bordo
+            if prima and prima["classe"] != nave.get("classe"):
+                self._lascia(prima, t)   # passato da una nave all'altra senza frame vuoti
+            volo = nave.get("volo") or {}
+            luogo = io.get("luogo") or (prima or {}).get("luogo") or []
+            self._a_bordo = {"nome": nave.get("nome") or nave.get("classe"), "classe": nave.get("classe") or nave.get("nome"),
+                             "costruttore": nave.get("costruttore"), "tipo": nave.get("tipo"), "luogo": luogo,
+                             "a_terra": volo.get("a_terra"), "velocita": volo.get("velocita"), "scafo": nave.get("scafo"),
+                             "quota": volo.get("quota_radar"), "t": t}
+            return
+        if self._a_bordo:
+            if not in_gioco:
+                self._lascia(self._a_bordo, t, "gioco chiuso a bordo")
+            else:
+                self._lascia(self._a_bordo, t)
+
+    def flusso_chiuso(self, ora_ms):
+        """Il gioco ha chiuso lo stream (gioco chiuso o caduto): la nave resta dove eri."""
+        with self._lock:
+            if self._a_bordo:
+                self._lascia(self._a_bordo, ora_ms, "gioco chiuso a bordo")
+
+    @staticmethod
+    def _stato_nave(b):
+        if b.get("scafo") is not None and b["scafo"] <= 0.05:
+            return "distrutta"
+        vel = b.get("velocita")
+        if b.get("a_terra"):
+            return "a terra"
+        if vel is not None and vel > 5:
+            return "in movimento"
+        return "nello spazio" if len(b.get("luogo") or []) < 2 else "a terra"
+
+    def _lascia(self, b, t, stato=None):
+        self._a_bordo = None
+        stato = "distrutta" if self._stato_nave(b) == "distrutta" else (stato or self._stato_nave(b))
+        luogo = b.get("luogo") or []
+        dove = luogo[-1] if luogo else {"id": None, "nome": None}
+        catena = " › ".join(x["nome"] for x in luogo) or None
+        ultimo = self._db.execute("SELECT id, luogo_id, stato, fonte FROM parcheggi WHERE classe=? AND tolta=0 ORDER BY t_ms DESC, id DESC LIMIT 1", (b["classe"],)).fetchone()
+        if ultimo and ultimo[1] == dove["id"] and ultimo[2] == stato and ultimo[3] == "gioco":
+            # risalito e sceso nello stesso posto: aggiorno l'ora, niente riga nuova (la nota resta)
+            self._db.execute("UPDATE parcheggi SET t_ms=? WHERE id=?", (t, ultimo[0]))
+        else:
+            self._db.execute("INSERT INTO parcheggi (t_ms, nave, classe, costruttore, tipo, luogo_id, luogo_nome, catena, stato, fonte) VALUES (?,?,?,?,?,?,?,?,?, 'gioco')",
+                             (t, b["nome"], b["classe"], b.get("costruttore"), b.get("tipo"), dove["id"], dove["nome"], catena, stato))
+        self._db.commit()
+
+    def parcheggio_a_mano(self, dati, ora_ms):
+        """Dalla scheda NAVI: aggiungi a mano, cambia la nota, togli. Torna la riga (o None)."""
+        azione = dati.get("azione")
+        testo = lambda k, n=120: (str(dati.get(k) or "").strip()[:n] or None)  # noqa: E731
+        with self._lock:
+            if azione == "aggiungi":
+                nave = testo("nave", 80)
+                if not nave:
+                    return None
+                stato = dati.get("stato") if dati.get("stato") in STATI_PARCHEGGIO else "a terra"
+                try:
+                    t = int(dati.get("t_ms") or ora_ms)
+                except (TypeError, ValueError):
+                    t = ora_ms
+                cur = self._db.execute("INSERT INTO parcheggi (t_ms, nave, classe, luogo_id, luogo_nome, catena, stato, fonte, nota) VALUES (?,?,?,?,?,?,?, 'a mano', ?)",
+                                       (min(t, ora_ms), nave, testo("classe", 80) or nave, testo("luogo_id", 80), testo("luogo"), testo("catena", 200) or testo("luogo"), stato, testo("nota", 200)))
+                self._db.commit()
+                return self._riga(cur.lastrowid)
+            try:
+                ident = int(dati.get("id"))
+            except (TypeError, ValueError):
+                return None
+            if azione == "nota":
+                self._db.execute("UPDATE parcheggi SET nota=? WHERE id=?", (testo("nota", 200), ident))
+            elif azione == "togli":
+                self._db.execute("UPDATE parcheggi SET tolta=1 WHERE id=?", (ident,))
+            else:
+                return None
+            self._db.commit()
+            return self._riga(ident)
+
+    def _riga(self, ident):
+        cur = self._db.execute("SELECT * FROM parcheggi WHERE id=?", (ident,))
+        cols = [c[0] for c in cur.description]
+        r = cur.fetchone()
+        return dict(zip(cols, r)) if r else None
+
+    def parcheggi(self, n=500):
+        with self._lock:
+            cur = self._db.execute("SELECT * FROM parcheggi WHERE tolta=0 ORDER BY t_ms DESC, id DESC LIMIT ?", (n,))
+            cols = [c[0] for c in cur.description]
+            righe = [dict(zip(cols, r)) for r in cur.fetchall()]
+            if self._a_bordo:   # la nave in cui sei adesso, non ancora parcheggiata
+                b = self._a_bordo
+                dove = (b.get("luogo") or [{}])[-1]
+                righe.insert(0, {"id": None, "t_ms": b["t"], "nave": b["nome"], "classe": b["classe"], "costruttore": b.get("costruttore"),
+                                 "tipo": b.get("tipo"), "luogo_id": dove.get("id"), "luogo_nome": dove.get("nome"),
+                                 "catena": " › ".join(x["nome"] for x in b.get("luogo") or []) or None, "stato": "a bordo", "fonte": "gioco", "nota": None, "tolta": 0})
+            return righe
 
     # ------------------------------------------------------------------ uscita
     def salti(self, n=200):
