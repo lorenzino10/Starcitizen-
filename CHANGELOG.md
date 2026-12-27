@@ -1,5 +1,10 @@
 # Registro delle modifiche
 
+## 4.6.2-web — tocchi sulla plancia
+
+- La plancia si ridisegnava a ogni dato del gioco (fino a 20 volte al secondo): un tocco col dito poteva finire su un tasto appena sostituito e andare perso (assistenze che "non cambiano mai"). Ora non si ridisegna col dito giù e al massimo 5 volte al secondo, e solo se è cambiato qualcosa.
+- Simulatore: le assistenze cambiano davvero quando premi il tasto.
+
 ## 4.6.1-web — plancia ridisegnata
 
 - Via MODO NAV, MODO SCM, CAMBIA MODO dalla pagina NAVE e "chiama il bersaglio" da COMUNICAZIONI (restano in ALTRO › TUTTI). VTOL resta.

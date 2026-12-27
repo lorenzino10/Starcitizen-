@@ -486,13 +486,23 @@ export function initLive({ $, esc, live, geo, flight }) {
     const t = themeFor(nave);
     for (const [, x] of THEMES) document.body.classList.toggle(`lv-t-${x}`, x === t);
   }
-  function renderSide() { const el = $('lv-side'); if (el && view === 'plancia') { applyTheme(live.get().vista?.nave); el.innerHTML = side(); } }
+  // La plancia si ridisegna a ogni dato del gioco (fino a 20 volte al secondo). Se si ridisegna mentre il dito è giù, il tocco
+  // finisce su un tasto che non esiste più e va perso (27/12: "tocco gli assistenti e non cambiano"). Quindi: mai ridisegnare
+  // col dito giù, e al massimo 5 volte al secondo.
+  let holding = false; let sideAt = 0; let sideTimer = null; let lastSide = '';
+  function renderSide(force) {
+    const el = $('lv-side'); if (!el || view !== 'plancia') return;
+    const wait = holding ? 150 : force === true ? 0 : 200 - (Date.now() - sideAt);
+    if (wait > 0) { if (!sideTimer) sideTimer = setTimeout(() => { sideTimer = null; renderSide(); }, wait); return; }
+    sideAt = Date.now(); applyTheme(live.get().vista?.nave);
+    const html = side(); if (html !== lastSide) { el.innerHTML = html; lastSide = html; }
+  }
   const VIETATI = /self_destruct|selfdestruct/i; // mai: anche il ponte lo rifiuta
   const twice = (k) => RISKY.has(k) || !(k in LABEL);
   async function press(k) {
     if (VIETATI.test(k)) { cmdMsg = 'Autodistruzione: bloccata in NAVCOM.'; renderSide(); return; }
     if (twice(k) && armed !== k) { armed = k; renderSide(); setTimeout(() => { if (armed === k) { armed = null; renderSide(); } }, 3000); return; }
-    armed = null; cmdMsg = 'Mando…'; renderSide();
+    armed = null; cmdMsg = 'Mando…'; holding = false; renderSide(true);
     const r = await live.api('/api/comando', { body: HOLD[k] ? { azione: k, tenuta_ms: HOLD[k] } : { azione: k } });
     const e = r.data?.esito;
     cmdMsg = e === 'ok' ? `✓ ${LABEL[k] ?? k}` : e === 'filtered' ? 'Il gioco l\'ha bloccato adesso (menu, filmato, pilota a terra).' : e === 'rate_limited' ? 'Troppo presto, riprova.' : `Non fatto: ${r.data?.messaggio ?? e ?? r.status}`;
@@ -511,7 +521,11 @@ export function initLive({ $, esc, live, geo, flight }) {
       if (!$('lv-h')) {
         box.innerHTML = `<div id="lv-h"></div><nav class="lv-nav" role="tablist">${VIEWS.map(([k, l]) => `<button role="tab" data-lv="${k}">${l}</button>`).join('')}</nav>
           <div id="lv-v"></div><div id="lv-pl" class="lv-pl" hidden><div id="lv-3d" class="panel lv-3d"></div><div id="lv-side" class="panel lv-side"></div></div>`;
+        lastSide = '';
         box.querySelector('.lv-nav').addEventListener('click', (e) => { const b = e.target.closest('[data-lv]'); if (!b) return; view = b.dataset.lv; try { localStorage.setItem('navcom.live.view', view); } catch { /* */ } if (view === 'scatola') boxes = null; if (view === 'carriera') live.refreshVisite(); render(); });
+        box.addEventListener('pointerdown', (e) => { if (e.target.closest('#lv-side button')) holding = true; }, true);
+        const up = () => { setTimeout(() => { holding = false; }, 60); };
+        box.addEventListener('pointerup', up, true); box.addEventListener('pointercancel', up, true);
         box.addEventListener('click', onClick);
         box.addEventListener('change', onChange);
         box.addEventListener('toggle', (e) => { if (e.target.classList?.contains('lv-more')) moreOpen = e.target.open; if (e.target.classList?.contains('lv-all')) allOpen = e.target.open; }, true);

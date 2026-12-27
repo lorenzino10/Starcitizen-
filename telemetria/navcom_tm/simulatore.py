@@ -41,6 +41,10 @@ class Copione:
         self.seq = 0
         # tasti della PLANCIA (solo nel simulatore cambiano qualcosa che si vede subito)
         self.tasti = {"v_lights": True, "v_toggle_all_doors": False, "v_toggle_all_doorlocks": True}
+        # assistenze: il tasto che le cambia -> campo del gioco (come in gioco, il tasto inverte lo stato)
+        self.assist = {"ifcs_coupled": True, "ifcs_esp": True, "ifcs_gravity_compensation": True, "ifcs_stability": True, "ifcs_core": True,
+                       "ifcs_wind_compensation": True, "ifcs_speed_limiter": True, "ifcs_proximity_assist": False, "ifcs_g_safe": False,
+                       "ifcs_command_behaviour": False}
         self.power = {"powerplants": True, "engines": True, "weapons": False, "coolers": True, "life_support": True,
                       "gravity_generators": True, "sensors": True, "shield_generators": True, "shield_emitters": True}
 
@@ -112,9 +116,9 @@ class Copione:
         for nome, x in self.power.items():
             setattr(v.power, nome, x)
         se = v.flight.settings
-        for nome in ("ifcs_coupled", "ifcs_esp", "ifcs_gravity_compensation", "ifcs_stability", "ifcs_core", "ifcs_wind_compensation", "ifcs_speed_limiter", "ifcs_proximity_assist"):
+        for nome, x in self.assist.items():
             getattr(se, nome).enabled = True
-            getattr(se, nome).active = nome != "ifcs_proximity_assist"
+            getattr(se, nome).active = x
         se.advanced_hud_enabled_nav = se.course_prediction = True
         v.flight.state.gear = T.VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED
         w = f.weapons
@@ -201,6 +205,11 @@ class Servizio(api_pb2_grpc.GameTelemetryServiceServicer):
         self._ok(context)
         return api_pb2.ListTriggerableActionsResponse(actions=[api_pb2.TriggerableAction(action_name=a, category=c, holdable=a in ("v_invoke_ping", "v_scanning_trigger_scan")) for a, c in self.AZIONI])
 
+    ASSIST_TASTI = {"v_ifcs_vector_decoupling_toggle": "ifcs_coupled", "v_ifcs_toggle_esp": "ifcs_esp", "v_ifcs_gravity_compensation_toggle": "ifcs_gravity_compensation",
+                    "v_ifcs_stability_toggle": "ifcs_stability", "v_ifcs_core_toggle": "ifcs_core", "v_ifcs_wind_compensation_toggle": "ifcs_wind_compensation",
+                    "v_ifcs_speed_limiter_toggle": "ifcs_speed_limiter", "v_ifcs_proximity_assist_toggle": "ifcs_proximity_assist",
+                    "v_ifcs_toggle_gforce_safety": "ifcs_g_safe", "v_ifcs_command_toggle": "ifcs_command_behaviour"}
+
     def TriggerGameAction(self, request, context):
         self._ok(context)
         a = request.action_name
@@ -208,6 +217,9 @@ class Servizio(api_pb2_grpc.GameTelemetryServiceServicer):
             return api_pb2.TriggerGameActionResponse(status=api_pb2.TRIGGER_GAME_ACTION_STATUS_UNKNOWN_ACTION)
         if a in self.copione.tasti:
             self.copione.tasti[a] = not self.copione.tasti[a]
+        campo = self.ASSIST_TASTI.get(a)
+        if campo:
+            self.copione.assist[campo] = not self.copione.assist[campo]
         pw = self.copione.power
         if a in ("v_flightready", "v_power_set_on"):
             for k in pw:
