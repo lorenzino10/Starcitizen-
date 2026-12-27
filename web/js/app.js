@@ -27,8 +27,8 @@ import { initShop } from './ui-shop.js';
 import { HomeState } from './home/state.js';
 import { RESET_GROUPS, NEVER_TOUCHED, applyReset, undoReset, lastUndo } from './home/reset.js';
 
-const VERSION = '4.6.3-web';
-const CACHE_NAME = 'navcom-v4.6.3'; // deve coincidere con CACHE in sw.js
+const VERSION = '4.7.0-web';
+const CACHE_NAME = 'navcom-v4.7.0'; // deve coincidere con CACHE in sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = { [STATUS.VERIFIED]: '🟢', [STATUS.DATA]: '🔵', [STATUS.THEORETICAL]: '🟠' };
@@ -590,10 +590,6 @@ function bind() {
   $('ex-exit').onclick = () => setExplore(false);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('explore') && !document.querySelector('dialog[open]')) setExplore(false); });
   globalThis.addEventListener('hashchange', () => { if (/^#esplora/i.test(location.hash)) setExplore(true); });
-  // Pulsante QR telefono: solo sul PC dove gira il ponte (127.0.0.1/localhost, servito dal ponte).
-  if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {
-    fetch('/api/stato', { cache: 'no-store' }).then((r) => { if (r.ok || r.status === 401) $('pair-btn').hidden = false; }).catch(() => {});
-  }
   $('layout-fold').onclick = () => setFold(!document.body.classList.contains('fold'));
   document.querySelectorAll('.tabs button[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   $('system').value = system;

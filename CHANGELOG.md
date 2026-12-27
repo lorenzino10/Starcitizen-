@@ -1,5 +1,11 @@
 # Registro delle modifiche
 
+## 4.7.0-web — parola per il telefono, via QR e ologramma
+
+- Telefono: niente più QR e Google Authenticator. Il ponte crea `telemetria/dati/parola.txt` (solo sul PC) con una parola; sul telefono la scrivi una volta e resta dentro 30 giorni. Cambi la parola nel file → tutti i telefoni la devono riscrivere. Maiuscole e spazi non contano; 5 tentativi sbagliati al minuto, poi pausa.
+- Tolto il pulsante 📱 COLLEGA TELEFONO e la pagina /abbina.
+- Ologramma 3D tolto del tutto: niente download del modello RSI, niente /api/modello, niente ship3d.js né OpenCTM.
+
 ## 4.6.3-web — tasti grandi e diario dei tasti
 
 - Tasti grandi (72 px) su tutte le pagine della plancia, non solo NAVE; assistenze più alte.

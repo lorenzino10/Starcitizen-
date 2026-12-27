@@ -9,7 +9,6 @@ import { loadWallet, saveWallet, mergeGameMoves } from './shop/wallet.js';
 import { checkAlarms, GROUPS } from './live/alarms.js';
 import { pushPerf, diagnose } from './live/perf.js';
 import { career } from './live/career.js';
-import { createShipView, decodeCTM, normalize, genericShip, healthColor, shieldColor } from './live/ship3d.js';
 
 const pct = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`);
 const n0 = (x) => Math.round(x).toLocaleString('it-IT');
@@ -41,7 +40,7 @@ export function initLive({ $, esc, live, geo, flight }) {
       <li>In Star Citizen: <b>Opzioni › Comms, FOIP, VR &amp; Head Tracking</b> → <b>Local Services Access = Local Only</b>, <b>Game Telemetry = Sì</b>. Lascia <b>spente</b> le Game Telemetry Actions: NAVCOM non manda comandi.</li>
       <li>Sul PC avvia <code>avvia_telemetria.bat</code> (cartella di NAVCOM). La prima volta incolla la passphrase che copi dal gioco.</li>
       <li>Qui premi <b>📡 COLLEGA AL PONTE</b>. Il browser può chiederti il permesso di accedere ai dispositivi della rete locale: rispondi sì.</li>
-      <li>Telefono: <code>avvia_telemetria.bat telefono</code>, abbina Google Authenticator da <code>http://127.0.0.1:8765/abbina</code> sul PC, poi apri sul telefono l'indirizzo che stampa il ponte.</li>
+      <li>Telefono: avvia NAVCOM dall'icona, apri sul telefono l'indirizzo che stampa il ponte e scrivi una volta la parola di <code>telemetria\dati\parola.txt</code>.</li>
       <li>Senza gioco: <code>avvia_telemetria.bat prova</code> manda dati finti per provare.</li></ol>
       <p class="hint">Fonte: API Telemetry ufficiale di Star Citizen (SDK 5.0). Niente lettura della memoria, niente file del gioco toccati, niente comandi. Il registro resta sul tuo PC. NAVCOM è indipendente da CIG/RSI.</p></div>`;
 
@@ -324,32 +323,10 @@ export function initLive({ $, esc, live, geo, flight }) {
   const PAGES = [['nave', '🚀 NAVE'], ['energia', '⚡ ENERGIA'], ['armi', '🛡 ARMI'], ['mining', '⛏ MINING'], ['salute', '❤ SALUTE'], ['comms', '📞 COMUNIC.'], ['tasti', '🎛 ALTRO']];
   const OPER = { nessuna: '—', volo: 'volo', armi: 'armi', torretta: 'torretta', missili: 'missili', scansione: 'scansione', mining: 'mining', quantum: 'quantum', rifornimento: 'rifornimento', salvage: 'salvage' };
   let page = 'nave'; try { page = localStorage.getItem('navcom.live.page') || 'nave'; if (!PAGES.some(([k]) => k === page)) page = 'nave'; } catch { /* */ }
-  let view3d = null; let meshFor = null; let meshNote = ''; let azioni = null; let armed = null; let cmdMsg = ''; let allOpen = false;
-  const MKEY = 'navcom.live.model';
-  // Ologramma spento di serie (Lorenzo 21/12: "togli ologramma"); si riaccende da ℹ in fondo alla plancia
-  let holoOn = false; try { holoOn = localStorage.getItem('navcom.live.holo') === '1'; } catch { /* */ }
-  const FLIP = { 'Anvil Liberator': true }; // ologrammi RSI con la prua verso -z (controllato sui motori)
-  let morient = {}; try { morient = JSON.parse(localStorage.getItem(MKEY) ?? '{}'); } catch { /* */ }
-  async function loadMesh(name) {
-    meshFor = name ?? '';
-    const o = morient[meshFor] ?? {};
-    let mesh = null;
-    if (name && live.on()) {
-      meshNote = 'Scarico l\'ologramma ufficiale RSI sul tuo PC (la prima volta, ~5 MB)…'; renderSide();
-      const b = await live.bytes(`/api/modello?nave=${encodeURIComponent(name)}`);
-      if (b) { try { const raw = decodeCTM(b); mesh = normalize(raw, { upAxis: o.up ?? null, flip: o.flip ?? !!FLIP[name] }); meshNote = `Ologramma RSI di ${name} (${n0(raw.triangles)} triangoli), tenuto sul tuo PC.`; } catch (e) { meshNote = `Ologramma non leggibile (${e.message ?? e}): sagoma generica.`; } }
-      else meshNote = `Nessun ologramma per ${name}: sagoma generica. Puoi mettere un file .ctm in telemetria/cache/modelli/.`;
-    } else meshNote = name ? 'Ponte spento: sagoma generica.' : 'Nessuna nave: sagoma generica.';
-    view3d?.setMesh(mesh ?? genericShip());
-    renderSide();
-  }
-  function ensure3d() {
-    const host = $('lv-3d'); if (!host || view3d) return;
-    const cv = document.createElement('canvas'); cv.className = 'lv-canvas'; cv.setAttribute('aria-label', 'Ologramma della nave con scudi'); host.prepend(cv);
-    view3d = createShipView(cv, () => { const n = live.get().vista?.nave; return { scafo: n?.scafo ?? null, facce: n?.scudi?.facce ?? [] }; });
-    if (!view3d.ok) { host.innerHTML = '<p class="err">Il browser non ha WebGL2.</p>'; return; }
-    loadMesh(live.get().vista?.nave?.nome ?? flight?.shipName?.());
-  }
+  let azioni = null; let armed = null; let cmdMsg = ''; let allOpen = false;
+  // Ologramma 3D tolto del tutto (Lorenzo 27/12: "togli definitivamente olografica"). Restano i colori di scafo e scudi.
+  const healthColor = (h) => (h == null ? [0.45, 0.75, 1.0] : h >= 0.7 ? [0.25, 0.85, 0.55] : h >= 0.35 ? [0.95, 0.68, 0.2] : [0.95, 0.27, 0.22]);
+  const shieldColor = (x) => (x == null ? [0.3, 0.6, 1.0] : x >= 0.7 ? [0.25, 0.75, 1.0] : x >= 0.35 ? [0.98, 0.7, 0.2] : [1.0, 0.25, 0.2]);
   async function loadAzioni() { const r = await live.api('/api/azioni'); azioni = r.data ?? { attivi: false, azioni: [] }; renderSide(); }
   // ---- pagine della plancia (una alla volta, come gli schermi in nave)
   const bar = (x, lab, txt, cls = '') => `<div class="lv-meter ${cls}"><span>${lab}</span><i><b style="width:${x == null ? 0 : Math.max(0, Math.min(100, x * 100))}%"></b></i><em>${txt}</em></div>`;
@@ -474,10 +451,7 @@ export function initLive({ $, esc, live, geo, flight }) {
       <div class="lv-spie">${spie}</div>
       <p class="lv-state">Luci <b>${nave.luci ? 'accese' : 'spente'}</b> · porte <b>${nave.porte ? `${nave.porte.aperte ? 'aperte' : 'chiuse'}${nave.porte.bloccate ? ', bloccate' : ''}` : '—'}</b> · carrello <b>${esc(nave.volo?.carrello ?? '—')}</b>${nave.volo?.a_terra ? ' · a terra' : ''}</p>` : '<p class="dim">Nessuna nave: SALUTE e MINING funzionano anche a piedi.</p>'}
       ${pagesHtml(v?.io, nave, have, note)}
-      <details class="lv-more"${moreOpen ? ' open' : ''}><summary>ℹ ologramma</summary>
-      <p><label><input type="checkbox" id="lv-holo" ${holoOn ? 'checked' : ''}> mostra l'ologramma 3D della nave</label></p>${holoOn ? `<p class="dim">${esc(meshNote)} Trascina per girare, rotella o due dita per lo zoom, doppio tocco ferma la rotazione.</p>
-      <p><button class="small" id="lv-m-flip">↺ gira prua</button> <button class="small" id="lv-m-up">⇅ cambia asse</button></p>
-      <p class="dim">Il gioco manda uno scafo solo (non i singoli pezzi) e 4 facce di scudo: l'ologramma è colorato con quelli.</p>` : ''}</details>`;
+`;
   }
   // Aspetto secondo il costruttore della nave su cui sei (dato del gioco). Solo colori e forme nostri: nessuna grafica CIG.
   const THEMES = [[/drake/i, 'drake'], [/aegis/i, 'aegis'], [/roberts|\brsi\b/i, 'rsi'], [/anvil/i, 'anvil']];
@@ -520,7 +494,7 @@ export function initLive({ $, esc, live, geo, flight }) {
       document.body.classList.toggle('lv-cockpit', cpOn && view === 'plancia');
       if (!$('lv-h')) {
         box.innerHTML = `<div id="lv-h"></div><nav class="lv-nav" role="tablist">${VIEWS.map(([k, l]) => `<button role="tab" data-lv="${k}">${l}</button>`).join('')}</nav>
-          <div id="lv-v"></div><div id="lv-pl" class="lv-pl" hidden><div id="lv-3d" class="panel lv-3d"></div><div id="lv-side" class="panel lv-side"></div></div>`;
+          <div id="lv-v"></div><div id="lv-pl" class="lv-pl noholo" hidden><div id="lv-side" class="panel lv-side"></div></div>`;
         lastSide = '';
         box.querySelector('.lv-nav').addEventListener('click', (e) => { const b = e.target.closest('[data-lv]'); if (!b) return; view = b.dataset.lv; try { localStorage.setItem('navcom.live.view', view); } catch { /* */ } if (view === 'scatola') boxes = null; if (view === 'carriera') live.refreshVisite(); render(); });
         box.addEventListener('pointerdown', (e) => { if (e.target.closest('#lv-side button')) holding = true; }, true);
@@ -535,11 +509,6 @@ export function initLive({ $, esc, live, geo, flight }) {
       const pl = view === 'plancia';
       $('lv-pl').hidden = !pl; $('lv-v').hidden = pl;
       if (pl) {
-        $('lv-pl').classList.toggle('noholo', !holoOn); $('lv-3d').hidden = !holoOn;
-        if (holoOn) ensure3d();
-        const ship = p.vista?.nave?.nome ?? null;
-        if (holoOn && view3d?.ok && ship && ship !== lastShip && ship !== meshFor) loadMesh(ship);
-        lastShip = ship ?? lastShip;
         renderSide();
         return;
       }
@@ -567,12 +536,6 @@ export function initLive({ $, esc, live, geo, flight }) {
     else if (t.dataset.goto) document.querySelector(`.tabs [data-tab="${t.dataset.goto}"]`)?.click();
     else if (t.dataset.page) { page = t.dataset.page; armed = null; try { localStorage.setItem('navcom.live.page', page); } catch { /* */ } renderSide(); }
     else if (t.id === 'lv-cockpit') cockpit(!cpOn, true);
-    else if (t.id === 'lv-m-flip' || t.id === 'lv-m-up') {
-      const o = morient[meshFor] ?? {};
-      if (t.id === 'lv-m-flip') o.flip = !(o.flip ?? !!FLIP[meshFor]); else o.up = ((o.up ?? -1) + 1) % 3;
-      morient[meshFor] = o; try { localStorage.setItem(MKEY, JSON.stringify(morient)); } catch { /* */ }
-      loadMesh(meshFor || null);
-    }
   }
   // SOLO PLANCIA: niente menu di NAVCOM, la plancia riempie lo schermo (tablet sul cruscotto, Honor aperto)
   function cockpit(on, user = false) {
@@ -589,7 +552,6 @@ export function initLive({ $, esc, live, geo, flight }) {
   try { cpOn = localStorage.getItem('navcom.live.cockpit') === '1'; if (cpOn) view = 'plancia'; } catch { /* */ }
   function onChange(e) {
     const t = e.target;
-    if (t.id === 'lv-holo') { holoOn = t.checked; try { localStorage.setItem('navcom.live.holo', holoOn ? '1' : '0'); } catch { /* */ } render(); return; }
     if (t.id === 'lv-a-voice') A.voice = t.checked; else if (t.id === 'lv-a-beep') A.beep = t.checked; else if (t.dataset.ag) A.groups[t.dataset.ag] = t.checked; else return;
     saveA(); render();
   }

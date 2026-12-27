@@ -21,21 +21,19 @@ Star Citizen (gRPC 127.0.0.1:2942 + passphrase) → ponte (Python) → http://12
 Opzioni: `avvia_telemetria.bat telefono` (rete di casa, vedi sotto), `avvia_telemetria.bat prova`
 (simulatore, nessun gioco necessario).
 
-## Telefono e Google Authenticator
+## Telefono: la parola
 
-Da 4.4.0 (fine): `avvia_telemetria.bat` senza niente accende TUTTO (PC + telefono + tasti comando);
-`solopc` e `senzatasti` li tolgono. La prima volta si apre da solo `/abbina` con due QR: uno per
-Authenticator, uno con l'indirizzo da aprire sul telefono.
+`avvia_telemetria.bat` senza niente accende TUTTO (PC + telefono + tasti comando); `solopc` e
+`senzatasti` li tolgono. Da 4.7.0 niente QR né Google Authenticator: il ponte crea
+`telemetria/dati/parola.txt` con una parola (es. `astro-vento-42`) e la stampa nella sua finestra.
+Puoi scriverci la parola che vuoi (prima riga del file).
 
-
-Con `telefono` il ponte ascolta su tutta la rete di casa e **ogni pagina** chiede un codice TOTP:
-1. sul PC apri `http://127.0.0.1:8765/abbina` (si apre solo dal PC) e scansiona il QR con Google
-   Authenticator;
-2. sul telefono apri l'indirizzo stampato dal ponte (`http://192.168.x.x:8765/`) e scrivi il codice.
-
-Il telefono resta abbinato 30 giorni (cookie `HttpOnly`, sul PC si salva solo l'impronta). Massimo
-5 codici sbagliati al minuto. "Nuovo segreto" sulla pagina di abbinamento scollega tutti i telefoni.
-Il collegamento non è cifrato (HTTP): usalo solo sul Wi-Fi di casa.
+Sul telefono apri l'indirizzo stampato dal ponte (`http://192.168.x.x:8765/`) e scrivi la parola una
+volta: maiuscole e spazi in più non contano. Il telefono resta dentro 30 giorni (cookie `HttpOnly`, sul
+PC si salva solo l'impronta, mai la parola in config.json). Cambi la parola nel file → tutti i telefoni
+la devono riscrivere. Massimo 5 tentativi sbagliati al minuto. Il collegamento non è cifrato (HTTP):
+usalo solo sul Wi-Fi di casa. Una parola è più debole di un codice che cambia ogni 30 secondi: va bene
+in casa, non su una rete pubblica.
 
 ## Cosa fa NAVCOM con i dati
 
@@ -63,10 +61,7 @@ mandarla). Un'azione per clic, al massimo una ogni 0,4 s, solo fra quelle che il
 
 ## Ologramma 3D
 
-`/api/modello?nave=<nome>`: il ponte scarica l'ologramma OpenCTM dal sito RSI la prima volta e lo tiene
-in `telemetria/cache/modelli/<nome>.ctm` (ignorata da git). Oggi conosce solo la Liberator; per altre
-navi metti tu un file `.ctm` con il nome giusto (es. `anvil_liberator.ctm`). I pulsanti "gira prua" e
-"cambia asse" sistemano l'orientamento se il file è girato.
+Tolto del tutto in 4.7.0 (niente download dal sito RSI, niente `/api/modello`).
 
 ## Registro (`telemetria/dati/registro.sqlite3`)
 
@@ -79,7 +74,7 @@ navi metti tu un file `.ctm` con il nome giusto (es. `anvil_liberator.ctm`). I p
 | `sessioni` | periodi di gioco col ponte acceso (una pausa di oltre 10 minuti apre una sessione nuova), saldo a inizio e fine |
 
 API del ponte: `/api/stato`, `/api/flusso` (Server-Sent Events, 1–20 Hz), `/api/salti`, `/api/visite`,
-`/api/saldo`, `/api/sessioni`, `/api/scatole`, `/api/scatola?id=`, `/api/modello?nave=`, `/api/azioni`;
+`/api/saldo`, `/api/sessioni`, `/api/scatole`, `/api/scatola?id=`, `/api/azioni`;
 POST `/api/scatola` (salva adesso) e `/api/comando`.
 
 ## Limiti (dal gioco, non da NAVCOM)
