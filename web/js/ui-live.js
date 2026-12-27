@@ -298,14 +298,16 @@ export function initLive({ $, esc, live, geo, flight }) {
     ['vento', 'Comp. vento', 'v_ifcs_wind_compensation_toggle'], ['stabilita', 'Stabilità', 'v_ifcs_stability_toggle'], ['gsafe', 'G-safe', 'v_ifcs_toggle_gforce_safety'],
     ['limiter', 'Limitatore', 'v_ifcs_speed_limiter_toggle'], ['prossimita', 'Assist. prossimità', 'v_ifcs_proximity_assist_toggle'], ['atterraggio', 'Assist. atterraggio', null],
     ['comando', 'Command', 'v_ifcs_command_toggle'], ['core', '⚠ IFCS core', 'v_ifcs_core_toggle'], ['cruise', 'Cruise', null], ['visione_notturna', 'Visione notturna', 'v_light_amplification_toggle']];
-  const NAVCMD = [['v_master_mode_set_nav', 'Modo NAV'], ['v_master_mode_set_scm', 'Modo SCM'], ['v_master_mode_cycle', '⇄ Cambia modo'], ['v_set_quantum_mode', '⚡ Modalità quantum'],
+  // 27/12 Lorenzo: via MODO NAV, MODO SCM e CAMBIA MODO dalla plancia (restano in ALTRO › TUTTI col loro nome)
+  const OLDNAV = [['v_master_mode_set_nav', 'Modo NAV'], ['v_master_mode_set_scm', 'Modo SCM'], ['v_master_mode_cycle', '⇄ Cambia modo'], ['v_target_hail', 'Chiama il bersaglio (hail)']];
+  const NAVCMD = [['v_set_quantum_mode', '⚡ Modalità quantum'],
     ['v_toggle_qdrive_engagement', '⚠ Salta in quantum'], ['v_toggle_landing_system', '🛬 Carrello'], ['v_vtol_toggle', 'VTOL'], ['v_transform_cycle', 'Trasforma'],
     ['v_flight_advanced_hud_toggle', 'HUD avanzato'], ['v_lights', '💡 Luci'], ['v_atc_request', '🛬 ATC']];
   // ENERGIA: i 9 interruttori che il gioco manda, e i comandi on/off che accetta (le barre 6/24 no: il gioco non le espone)
   const PW = { powerplants: 'Generatori', engines: 'Motori', weapons: 'Armi', shield_generators: 'Generatori scudi', shield_emitters: 'Emettitori scudi',
     coolers: 'Raffreddamento', life_support: 'Supporto vitale', gravity_generators: 'Gravità', sensors: 'Sensori' };
   const PWSET = [['engines', 'thrusters', 'Motori'], ['shield_generators', 'shields', 'Scudi'], ['weapons', 'weapons', 'Armi']];
-  const COMMS = [['v_target_hail', '📞 Chiama il bersaglio (hail)'], ['v_atc_request', '🛬 Chiedi atterraggio / hangar'],
+  const COMMS = [['v_atc_request', '🛬 Chiedi atterraggio / hangar'],
     ['v_atc_loading_area_request', '📦 Chiedi area di carico'], ['v_toggle_docking_request', '🔗 Richiesta di attracco'], ['foip_cyclechannel', '🎙 Cambia canale voce']];
   const ARMICMD = [['v_set_guns_mode', '🎯 Modalità armi'], ['v_weapon_gimbals_state_toggle', 'Gimbal blocca/sblocca'], ['v_weapon_staggered_fire_toggle', 'Fuoco sfalsato'],
     ['v_weapon_pip_toggle_lead_lag', 'Mirino lead/lag'], ['v_weapon_pip_combination_type_toggle', 'Mirino unico/per arma']];
@@ -315,7 +317,7 @@ export function initLive({ $, esc, live, geo, flight }) {
     ['v_dec_scan_focus_level', 'Fuoco scansione −'], ['v_invoke_ping', '📡 Ping (tiene 1,5 s)', 1500], ['v_jettison_volatile_cargo', '⚠ SGANCIA CARICO INSTABILE']];
   const BODYCMD = [['toggleEquipHelmet', '⛑ Casco'], ['toggle_flashlight', '🔦 Torcia'], ['visor_wipe', '🧽 Pulisci visiera'], ['pc_pit_inventory', '🎒 Inventario'], ['mobiglas', '📱 mobiGlas']];
   const HOLD = Object.fromEntries(MINECMD.filter((x) => x[2]).map(([k, , h]) => [k, h]));
-  const LABEL = Object.fromEntries([...TASTI, ...NAVCMD, ...COMMS, ...ARMICMD, ...MINECMD, ...BODYCMD, ...ASSIST.filter((x) => x[2]).map(([, l, k]) => [k, l]),
+  const LABEL = Object.fromEntries([...TASTI, ...NAVCMD, ...OLDNAV, ...COMMS, ...ARMICMD, ...MINECMD, ...BODYCMD, ...ASSIST.filter((x) => x[2]).map(([, l, k]) => [k, l]),
     ['v_flightready', 'Accendi tutto'], ['v_power_set_on', 'Tutto acceso'], ['v_power_set_off', 'Tutto spento'],
     ...PWSET.flatMap(([, a, l]) => [[`v_power_set_${a}_on`, `${l} accesi`], [`v_power_set_${a}_off`, `${l} spenti`]])].map(([k, l]) => [k, l]));
   const RISKY = new Set(['v_power_set_off', 'v_power_set_shields_off', 'v_power_set_thrusters_off', 'v_toggle_qdrive_engagement', 'v_ifcs_core_toggle', 'v_jettison_volatile_cargo']);
@@ -446,16 +448,17 @@ export function initLive({ $, esc, live, geo, flight }) {
     const body = page === 'salute' ? pageSalute(io, b) : page === 'mining' ? pageMining(io, nave, b) : !nave ? needShip
       : page === 'energia' ? pageEnergia(nave, b) : page === 'armi' ? pageArmi(nave, b) : page === 'comms'
         ? `<div class="lv-cmds lv-cmdgrid lv-big">${COMMS.map(([k, l]) => b(k, l)).join('') || '<span class="dim">Il gioco non offre comandi di comunicazione adesso.</span>'}</div>
-          <p class="dim">"Chiama il bersaglio" chiama quello che hai agganciato (la stazione, come il tasto HAIL in nave). Chiamate in arrivo e risposte il gioco non le manda fuori.</p>`
+          <p class="dim">Chiamate in arrivo e risposte il gioco non le manda fuori.</p>`
         : page === 'tasti' ? `<div class="lv-cmds lv-cmdgrid">${TASTI.map(([k, l]) => b(k, l)).join('') || '<span class="dim">Nessun comando adesso.</span>'}</div>${allCmds(b)}` : pageNave(nave, b, b(ready, '⏻ ACCENDI TUTTO', ' lv-readybtn'));
-    return `<div class="lv-page">${page === 'nave' && nave ? body : `<div class="lv-bx">${body}</div>`}</div>${note || `<p class="dim lv-cmdmsg">${esc(cmdMsg) || 'Un tocco = un comando. Quelli a strisce vanno premuti due volte.'}</p>`}
+    const quick = page === 'nave' ? `<div class="lv-quick">${[['energia', '⚡ ENERGIA'], ['comms', '📞 COMUNICAZIONI'], ['tasti', '🎛 ALTRO']].map(([k, l]) => `<button data-page="${k}">${l}</button>`).join('')}</div>` : '';
+    return `${quick}<div class="lv-page">${page === 'nave' && nave ? body : `<div class="lv-bx">${body}</div>`}</div>${note || `<p class="dim lv-cmdmsg">${esc(cmdMsg) || 'Un tocco = un comando. Quelli a strisce vanno premuti due volte.'}</p>`}
       <div class="lv-pages">${tabs}</div>`;
   }
   function side() {
     const v = live.get().vista; const nave = v?.nave;
     const sh = nave?.scudi; const f = sh?.facce ?? [];
     const spie = Object.entries(SPIE).map(([k, l]) => { const x = nave?.spie?.[k]; const c = !x ? 'off' : x === 'ok' ? 'ok' : x === 'spenta' ? 'off' : x.startsWith('grave') ? 'bad' : 'warn'; return `<span class="lv-spia ${c}${x?.endsWith('lampeggia') ? ' blink' : ''}" title="${esc(x ?? '—')}">${l}</span>`; }).join('');
-    const fbox = (i, lab) => `<div class="lv-face" style="--c:${f[i] >= 0.7 ? '#35e6b4' : `rgba(${shieldColor(f[i]).slice(0, 3).map((x) => Math.round(x * 255)).join(',')},1)`}"><small>${lab}</small><b>${pct(f[i])}</b></div>`;
+    const fbox = (i, lab) => `<div class="lv-face" style="--c:${f[i] >= 0.7 ? 'var(--lg)' : `rgba(${shieldColor(f[i]).slice(0, 3).map((x) => Math.round(x * 255)).join(',')},1)`}"><small>${lab}</small><b>${pct(f[i])}</b></div>`;
     let note = ''; let have = new Set();
     if (azioni === null) { if (live.on()) loadAzioni(); }
     else if (!azioni.attivi) note = '<p class="dim">Tasti comando spenti: si vedono i dati ma non si comanda. Per accenderli avvia NAVCOM dall\'icona (con i tasti) e nel gioco metti <b>GameTelemetryTriggerActions = Sì</b>.</p>';
@@ -476,7 +479,14 @@ export function initLive({ $, esc, live, geo, flight }) {
       <p><button class="small" id="lv-m-flip">↺ gira prua</button> <button class="small" id="lv-m-up">⇅ cambia asse</button></p>
       <p class="dim">Il gioco manda uno scafo solo (non i singoli pezzi) e 4 facce di scudo: l'ologramma è colorato con quelli.</p>` : ''}</details>`;
   }
-  function renderSide() { const el = $('lv-side'); if (el && view === 'plancia') el.innerHTML = side(); }
+  // Aspetto secondo il costruttore della nave su cui sei (dato del gioco). Solo colori e forme nostri: nessuna grafica CIG.
+  const THEMES = [[/drake/i, 'drake'], [/aegis/i, 'aegis'], [/roberts|\brsi\b/i, 'rsi'], [/anvil/i, 'anvil']];
+  function themeFor(nave) { const m = `${nave?.costruttore ?? ''} ${nave?.nome ?? ''}`; return (THEMES.find(([re]) => re.test(m)) ?? [null, 'anvil'])[1]; }
+  function applyTheme(nave) {
+    const t = themeFor(nave);
+    for (const [, x] of THEMES) document.body.classList.toggle(`lv-t-${x}`, x === t);
+  }
+  function renderSide() { const el = $('lv-side'); if (el && view === 'plancia') { applyTheme(live.get().vista?.nave); el.innerHTML = side(); } }
   const VIETATI = /self_destruct|selfdestruct/i; // mai: anche il ponte lo rifiuta
   const twice = (k) => RISKY.has(k) || !(k in LABEL);
   async function press(k) {
