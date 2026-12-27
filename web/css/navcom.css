@@ -1143,8 +1143,12 @@ body.lv-cockpit .lv-state { display: none; }
 #tab-live .lv-quick button { min-height: 64px; font-size: 1.05rem; font-weight: 800; letter-spacing: .12em; }
 #tab-live .lv-pg-nave .lv-cmdgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
 #tab-live .lv-pg-nave .lv-cmdgrid button { min-height: 72px; font-size: 1rem; }
+/* 4.6.3: tasti grandi su tutte le pagine (Lorenzo 27/12) */
+#tab-live .lv-cmdgrid button { min-height: 72px; font-size: 1rem; padding: 8px; }
+#tab-live .lv-cmdgrid.lv-big button { min-height: 80px; }
+#tab-live button.lv-chip { min-height: 48px; padding: 8px 14px; font-size: .82rem; }
 @container (min-width: 1250px) { #tab-live .lv-pg-nave .lv-cmdgrid { grid-template-columns: 1fr; } #tab-live .lv-pg-nave .lv-cmdgrid button { min-height: 66px; } }
-@container (max-width: 640px) { #tab-live .lv-pg-nave .lv-cmdgrid { grid-template-columns: 1fr 1fr; } #tab-live .lv-quick button { min-height: 54px; font-size: .85rem; letter-spacing: .06em; } }
+@container (max-width: 640px) { #tab-live .lv-cmdgrid { grid-template-columns: 1fr 1fr; } #tab-live .lv-cmdgrid button { min-height: 60px; } #tab-live .lv-quick button { min-height: 54px; font-size: .85rem; letter-spacing: .06em; } }
 
 /* ---- ASPETTO SECONDO IL COSTRUTTORE (27/12): Anvil verde (base), Drake ambra, Aegis bianco/rosso, RSI azzurro ---- */
 body.lv-t-drake #tab-live, body.lv-t-drake.lv-cockpit {

@@ -148,6 +148,20 @@ class Comandi:
             return {"errore": f"il gioco non da' la lista dei comandi ({e.code().name}): accendi Game Telemetry Actions nelle opzioni"}
 
     def premi(self, azione, tenuta_ms=0):
+        r = self._premi(azione, tenuta_ms)
+        self.scrivi(azione, r.get("esito"), r.get("messaggio") or "")
+        return r
+
+    def scrivi(self, azione, esito, messaggio):
+        # diario dei tasti (solo su questo PC, telemetria/dati/tasti.log): se un tasto arriva al gioco e cosa risponde
+        try:
+            os.makedirs(DATI, exist_ok=True)
+            with open(os.path.join(DATI, "tasti.log"), "a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{azione}\t{esito}\t{messaggio}\n")
+        except OSError:
+            pass
+
+    def _premi(self, azione, tenuta_ms=0):
         if "self_destruct" in str(azione).lower() or "selfdestruct" in str(azione).lower():
             return {"esito": "vietato", "messaggio": "Autodistruzione: bloccata in NAVCOM."}
         with self._lock:
@@ -227,7 +241,9 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
         def _post_api(self, percorso):
             # intestazione X-NAVCOM obbligatoria: un altro sito non puo' mandarla senza il permesso CORS del ponte
             if self.headers.get("X-NAVCOM") != "1" or not self._permesso():
-                return self._json({"errore": "non permesso"}, 403)
+                if comandi:
+                    comandi.scrivi(percorso, "non_permesso", f"da {self.client_address[0]}: telefono non abbinato o codice scaduto")
+                return self._json({"errore": "non permesso", "messaggio": "Questo telefono non è abbinato (o il codice è scaduto): rifai l'accesso."}, 403)
             n = int(self.headers.get("Content-Length") or 0)
             try:
                 dati = json.loads(self.rfile.read(min(n, 2000)) or b"{}")
