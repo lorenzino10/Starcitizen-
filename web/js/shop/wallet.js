@@ -61,6 +61,9 @@ export function mergeGameMoves(w, rows) {
     const why = `${r.motivo ?? (r.delta == null ? 'saldo letto dal gioco' : r.delta > 0 ? 'entrata' : 'spesa')}${r.luogo ? ` · ${r.luogo}` : ''} 📡`;
     const old = byGid.get(r.id);
     if (old) { if (old.why !== why) { old.why = why; changed = true; } continue; }
+    // stesso saldo gia' preso al volo dalla vista LIVE (noteGameBalance): gli do il gid, niente doppione
+    const quick = w.log.findLast((m) => m.source === 'gioco' && m.gid == null && m.value === r.valore && Math.abs(Date.parse(m.at) - r.t_ms) < 5 * 60000);
+    if (quick) { quick.gid = r.id; quick.why = why; if (r.delta != null) { quick.delta = r.delta; quick.kind = r.delta > 0 ? 'entrata' : 'uscita'; } byGid.set(r.id, quick); changed = true; continue; }
     const at = new Date(r.t_ms).toISOString();
     if (w.at && at < w.at && w.balance != null) continue; // piu' vecchio del registro attuale: solo storia del ponte
     const kind = r.delta == null ? 'saldo' : r.delta > 0 ? 'entrata' : 'uscita';
@@ -69,6 +72,21 @@ export function mergeGameMoves(w, rows) {
     w.balance = r.valore; changed = true;
   }
   return changed;
+}
+
+/**
+ * SALDO SEMPRE SALVATO: il saldo che il gioco manda nella vista LIVE entra subito nel portafoglio,
+ * anche prima che il ponte scriva la riga (o se la rilettura del registro non riesce).
+ * @returns true se e' cambiato qualcosa
+ */
+export function noteGameBalance(w, value, { luogo = null, now = Date.now() } = {}) {
+  const v = Math.round(Number(value));
+  if (!Number.isFinite(v) || v <= 0 || v === w.balance) return false; // 0 = gioco in caricamento
+  const delta = w.balance == null ? null : v - w.balance;
+  push(w, { at: new Date(now).toISOString(), kind: delta == null ? 'saldo' : delta > 0 ? 'entrata' : 'uscita', delta, value: v,
+    why: `saldo letto dal gioco${luogo ? ` · ${luogo}` : ''} 📡`, source: 'gioco' });
+  w.balance = v;
+  return true;
 }
 
 /** Il saldo arriva dal gioco (ultimo movimento dal ponte)? */

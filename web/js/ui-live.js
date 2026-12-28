@@ -5,7 +5,7 @@ import { matchPlace, fuelRate, autonomy, calibrate, speedMms, fmtEta } from './l
 import { driveProfile, stockDriveFor } from './flight/drives.js';
 import { fmtDist } from './flight/route.js';
 import { perDay, lastSession, paidContracts, spendByReason } from './live/money.js';
-import { loadWallet, saveWallet, mergeGameMoves } from './shop/wallet.js';
+import { loadWallet, saveWallet, mergeGameMoves, noteGameBalance } from './shop/wallet.js';
 import { checkAlarms, GROUPS } from './live/alarms.js';
 import { pushPerf, diagnose } from './live/perf.js';
 import { career } from './live/career.js';
@@ -24,6 +24,8 @@ export function initLive({ $, esc, live, geo, flight }) {
   let lastSaldi = null; let moneyHtml = '';
   // PORTAFOGLIO AUTOMATICO: ogni movimento letto dal ponte entra nel portafoglio di NEGOZIO.
   live.onMoney((saldi) => { const w = loadWallet(); if (mergeGameMoves(w, saldi)) saveWallet(w); });
+  // SALDO SEMPRE SALVATO: ogni saldo nuovo del gioco va subito nel portafoglio
+  live.onBalance?.((bal, luogo) => { const w = loadWallet(); if (noteGameBalance(w, bal, { luogo })) saveWallet(w); });
 
   function header(p) {
     const [cls, txt] = STATO[p.collegamento] ?? ['wait', p.collegamento];

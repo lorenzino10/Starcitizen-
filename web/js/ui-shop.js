@@ -5,6 +5,8 @@
 import { buildShop, shopView, groupCounts, SHOP_GROUPS } from './shop/catalog.js';
 import { loadWallet, saveWallet, setBalance, addMoney, undoLast, fromGame } from './shop/wallet.js';
 import { SHIPS } from './flight/drives.js';
+import { shipRows, filterShips, dealerText } from './shop/shiplist.js';
+import { DEALERS, SHIPLIST_DATE } from './shop/shiplist-data.js';
 
 const n0 = (x) => Math.round(x).toLocaleString('it-IT');
 const SYS = { '': 'tutti i sistemi', stanton: 'Stanton', pyro: 'Pyro', nyx: 'Nyx' };
@@ -116,17 +118,45 @@ export function initShop({ $, esc, dest }) {
     </div>`;
   }
 
-  function renderAll() { W = loadWallet(); renderWallet(); renderBar(); renderList(); }
+  // ---------------------------------------------------------------- elenco navi e veicoli (27/12)
+  const SR = shipRows();
+  const SS = { q: '', kind: '', dealer: '', mode: 'tutto', all: false };
+  try { Object.assign(SS, JSON.parse(localStorage.getItem('navcom.shop.ships') ?? '{}'), { q: '', all: false }); } catch { /* */ }
+  const saveSs = () => { try { localStorage.setItem('navcom.shop.ships', JSON.stringify({ kind: SS.kind, dealer: SS.dealer, mode: SS.mode })); } catch { /* */ } };
+  function renderShips() {
+    const count = (k) => SR.filter((r) => r.dealer === k).length;
+    $('sh-ships-meta').textContent = `· ${SR.length} modelli · prezzi controllati il ${SHIPLIST_DATE.split('-').reverse().join('/')}`;
+    $('sh-dealers').innerHTML = `<table class="sh-dtab"><tr><th>Dove</th><th>Rivenditore e posizione</th><th></th></tr>${Object.entries(DEALERS).map(([k, d]) => `<tr class="${SS.dealer === k ? 'on' : ''}" data-d="${k}"><td><b>${esc(d.city)}</b></td><td>${esc(dealerText(d).split(' — ')[0])} <span class="dim">— ${esc(dealerText(d).split(' — ')[1])}</span></td><td class="dim">${count(k)} mezzi</td></tr>`).join('')}</table>`;
+    $('sh-dealers').querySelectorAll('[data-d]').forEach((tr) => { tr.onclick = () => { SS.dealer = SS.dealer === tr.dataset.d ? '' : tr.dataset.d; saveSs(); renderShips(); }; });
+    $('sh-skind').innerHTML = [['', 'Tutti i mezzi'], ['nave', '🚀 Navi'], ['terra', '🚙 Terrestri e hover']].map(([k, l]) => `<button class="chip${SS.kind === k ? ' on' : ''}" data-k="${k}">${l}</button>`).join('');
+    $('sh-skind').querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { SS.kind = b.dataset.k; saveSs(); renderShips(); }; });
+    $('sh-smode').innerHTML = W.balance == null ? '' : [['tutto', 'Tutto'], ['posso', '✓ Posso comprarla'], ['quasi', '⏳ Mi manca poco']].map(([k, l]) => `<button class="chip${SS.mode === k ? ' on' : ''}" data-m="${k}">${l}</button>`).join('');
+    $('sh-smode').querySelectorAll('[data-m]').forEach((b) => { b.onclick = () => { SS.mode = b.dataset.m; saveSs(); renderShips(); }; });
+    const rows = filterShips(SR, { q: SS.q, kind: SS.kind, dealer: SS.dealer, balance: W.balance, mode: SS.mode });
+    const shown = SS.all ? rows : rows.slice(0, 40);
+    $('sh-ships').innerHTML = (SS.dealer ? `<p class="dim">Solo ${esc(dealerText(DEALERS[SS.dealer]))} · <button class="small" id="sh-dall">tutti i rivenditori</button></p>` : '')
+      + (rows.length ? `<div class="tablewrap"><table class="sh-stab"><tr><th>Modello</th><th class="num">aUEC</th><th>Cosa fa</th><th>Dove costa meno</th></tr>${shown.map((r) => `<tr class="${r.left != null && r.left < 0 ? 'no' : ''}">
+        <td><b>${esc(r.name)}</b>${r.ground ? ' <span class="dim">🚙</span>' : ''}${r.left == null ? '' : r.left >= 0 ? `<br><small class="ok">✓ ti restano ${n0(r.left)}</small>` : `<br><small class="warn">mancano ${n0(-r.left)}</small>`}</td>
+        <td class="num">${n0(r.price)}</td><td>${esc(r.role)}</td><td>${esc(r.d.name)} <span class="dim">· ${esc(r.d.city)}, ${esc(r.d.system)}</span></td></tr>`).join('')}</table></div>`
+        + (rows.length > shown.length ? `<button class="small" id="sh-sall">mostra tutti (${rows.length})</button>` : '')
+        : '<p class="hint">Nessun mezzo con questi filtri.</p>')
+      + '<p class="hint">Prezzo minimo trovato fra i rivenditori, senza potenziamenti; in gioco può cambiare. Senza prezzo verificabile: Polaris, Liberator, Galaxy, Railen, Guardian Qi (Wikelo è un canale diverso).</p>';
+    if ($('sh-sall')) $('sh-sall').onclick = () => { SS.all = true; renderShips(); };
+    if ($('sh-dall')) $('sh-dall').onclick = () => { SS.dealer = ''; saveSs(); renderShips(); };
+  }
+  $('sh-sq').oninput = () => { SS.q = $('sh-sq').value; SS.all = false; renderShips(); };
+
+  function renderAll() { W = loadWallet(); renderWallet(); renderBar(); renderList(); renderShips(); }
 
   $('sh-q').oninput = () => { S.q = $('sh-q').value; renderBar(); renderList(); };
   $('sh-sys').onchange = () => { S.system = $('sh-sys').value; saveUi(); renderBar(); renderList(); };
   $('sh-sort').onchange = () => { S.sort = $('sh-sort').value; saveUi(); renderList(); };
-  window.addEventListener('navcom:wallet', () => { W = loadWallet(); if ($('tab-shop')?.classList.contains('active')) { renderWallet(); renderBar(); renderList(); } });
+  window.addEventListener('navcom:wallet', () => { W = loadWallet(); if ($('tab-shop')?.classList.contains('active')) { renderWallet(); renderBar(); renderList(); renderShips(); } });
   // aggiornamenti da un'altra scheda del browser (es. incasso fatto sul telefono non arriva qui: solo stesso browser)
   window.addEventListener('storage', (e) => { if (e.key === 'navcom.wallet.v1') renderAll(); });
 
-  renderWallet(); renderBar(); renderList();
+  renderWallet(); renderBar(); renderList(); renderShips();
   return {
-    async show() { W = loadWallet(); renderWallet(); renderBar(); renderList(); await ensureShop(); renderBar(); renderList(); },
+    async show() { W = loadWallet(); renderWallet(); renderBar(); renderList(); renderShips(); await ensureShop(); renderBar(); renderList(); },
   };
 }
