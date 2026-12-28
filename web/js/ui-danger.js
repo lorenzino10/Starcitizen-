@@ -3,7 +3,7 @@
 // cosi' una zona segnata dal telefono si vede anche sul PC e sul tablet.
 import {
   loadDanger, saveDanger, putZone, removeZone, liveZones, mergeZones, newDangerId, checkPlan,
-  zoneTitle, zoneLine, whatInfo, WHATS, RADII_KM, DEFAULT_RADIUS_KM, fmtKm, nearestPlace,
+  zoneTitle, zoneLine, WHATS, RADII_KM, DEFAULT_RADIUS_KM, fmtKm, nearestPlace,
 } from './flight/danger.js';
 import { parseShowLocation } from './core/instructions.js';
 
@@ -46,10 +46,10 @@ export function initDanger({ $, esc, geo, live = null, resolve, kinds, onChange,
   // ---------------------------------------------------------------- elenco
   function card(z) {
     return `<div class="dz-card" data-id="${esc(z.id)}">
-      <div class="dz-h"><span class="dz-ico">${whatInfo(z.what).icon}</span><b>${esc(zoneTitle(z))}</b></div>
+      <div class="dz-h"><b>${esc(zoneTitle(z))}</b></div>
       <div class="dz-s">${esc(zoneLine(z))}${z.kind === 'punto' ? ` · ${esc(SYS[z.system] ?? z.system)}, raggio ${esc(fmtKm((z.radiusKm ?? DEFAULT_RADIUS_KM) * 1000))}` : ''}</div>
       ${z.note ? `<div class="dz-n">📝 ${esc(z.note)}</div>` : ''}
-      <div class="dz-act"><button data-a="again" title="Ti hanno fermato di nuovo qui">＋1 DI NUOVO</button><button data-a="edit">✎ CAMBIA</button><button class="danger" data-a="del">🗑 TOGLI</button></div>
+      <div class="dz-act"><button data-a="again" title="Ti hanno fermato di nuovo qui">＋1 ANCORA</button><button data-a="edit">✎ CAMBIA</button><button class="danger" data-a="del">🗑 TOGLI</button></div>
     </div>`;
   }
   function render() {
@@ -79,7 +79,7 @@ export function initDanger({ $, esc, geo, live = null, resolve, kinds, onChange,
     return `<form id="dz-form" class="dz-form" autocomplete="off">
       <h3>${F.edit?.id ? 'CAMBIA ZONA' : 'SEGNA UN PERICOLO'}</h3>
       <div class="dz-lab">Dove?</div>
-      <div class="dz-tiles">${tile('k', 'rotta', '🛣 SU UNA ROTTA', k === 'rotta')}${tile('k', 'posto', '📍 IN UN POSTO', k === 'posto')}${tile('k', 'punto', '⌖ COORDINATE', k === 'punto')}</div>
+      <div class="dz-tiles k3">${tile('k', 'rotta', '🛣 SU UNA ROTTA', k === 'rotta')}${tile('k', 'posto', '📍 IN UN POSTO', k === 'posto')}${tile('k', 'punto', '⌖ COORDINATE', k === 'punto')}</div>
       ${k === 'rotta' ? `<div class="dz-f2"><label>Da <input id="dz-a" list="fl-places" value="${esc(z.a?.name ?? '')}" placeholder="es. Levski"></label>
         <label>A <input id="dz-b" list="fl-places" value="${esc(z.b?.name ?? '')}" placeholder="es. Nyx I"></label></div>
         <p class="hint">Vale nei due versi. Ti avviso anche se una tratta del piano fa un bel pezzo della stessa strada.</p>` : ''}

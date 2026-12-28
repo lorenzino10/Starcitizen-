@@ -1226,13 +1226,15 @@ body.lv-t-rsi #tab-live .lv-chip.ok, body.lv-t-rsi #tab-live .lv-op.up { color: 
 .dz-card { border: 1px solid #5a1d26; border-left: 4px solid var(--red); border-radius: 6px; padding: 10px 12px; margin: 10px 0; background: #160a10; }
 .dz-h { display: flex; gap: 8px; align-items: baseline; } .dz-h b { color: #fff; font-size: 1.05rem; } .dz-ico { font-size: 1.2rem; }
 .dz-s { color: var(--amber); font-size: .9rem; margin: 4px 0; } .dz-n { color: var(--dim); font-size: .9rem; }
-.dz-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.dz-act { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+.dz-act button { letter-spacing: .02em; padding: 8px 4px; }
 .dz-act button, .dz-big { min-height: 48px; padding: 8px 14px; font-size: .95rem; }
 .dz-form { border: 2px solid var(--red); border-radius: 8px; padding: 12px; margin: 8px 0 14px; background: #12070c; }
 .dz-form h3 { color: var(--red); margin: 0 0 8px; } .dz-form label { display: block; margin: 8px 0; }
 .dz-form input, .dz-form select, .dz-form textarea { width: 100%; min-height: 44px; font-size: 1rem; box-sizing: border-box; }
 .dz-lab { margin: 12px 0 6px; color: var(--text); font-weight: 700; letter-spacing: .1em; }
 .dz-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.dz-tiles.k3 { grid-template-columns: repeat(3, 1fr); } .dz-tiles.k3 .dz-tile { letter-spacing: 0; padding: 6px 4px; }
 .dz-tile { min-height: 60px; font-size: .95rem; font-weight: 700; letter-spacing: .05em; }
 .dz-tile.on { background: var(--red); color: #1a0306; border-color: var(--red); }
 .dz-f2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; align-items: end; }

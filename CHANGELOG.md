@@ -1,5 +1,13 @@
 # Registro delle modifiche
 
+## 4.10.0-web — ⚠ ZONE PERICOLOSE nel PIANO DI VOLO
+
+- Nuovo riquadro **⚠ ZONE PERICOLOSE** sotto i contratti: segni dove ti hanno fermato. Tre modi: **su una rotta** (da → a, vale nei due versi), **in un posto** (stazione, base), **coordinate** (incolli /showlocation e scegli il raggio: 10.000 km, 100.000 km, 1 milione di km).
+- Cosa è successo: interdizione, pirati, agguato al posto, altro; data, SCU persi e una nota. **＋1 ANCORA** se ti fermano ancora lì.
+- Sulla tappa in corso c'è il tasto **⚠ MI HANNO FERMATO**: apre il modulo già compilato con la tratta che stai facendo (partenza → tappa).
+- Il piano di volo ti avvisa con un riquadro rosso sulla tappa e una riga in cima: stessa rotta (anche al contrario), un bel pezzo della stessa strada, fermata o partenza da un posto segnato, passaggio vicino alle coordinate. I tratti fino ai gateway contano, il salto no.
+- Conosce solo i pericoli che segni tu: niente server, niente condivisione. Col ponte acceso le zone passano nel registro del PC (`/api/pericoli`, `POST /api/pericolo`) e si vedono uguali su PC, tablet e telefono; a ponte spento restano in quel browser e passano appena si collega.
+
 ## 4.9.2-web — ESPLORA, IL POSTO (storia e riassunto del luogo)
 - **📖 IL POSTO** in cima alla scheda di ESPLORA: un riassunto in italiano scritto solo con i dati presenti
   (cos'è e dove sta, giorno/notte e ora locale o durata del giorno, temperatura, aria, paesaggi, giurisdizione,
