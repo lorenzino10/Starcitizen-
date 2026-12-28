@@ -1214,3 +1214,41 @@ body.lv-t-rsi #tab-live .lv-chip.ok, body.lv-t-rsi #tab-live .lv-op.up { color: 
 .sh-ships .sh-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
 .sh-ships .sh-bar input { flex: 1 1 260px; width: auto; margin: 0; }
 @media (max-width: 640px) { .sh-stab td:nth-child(3), .sh-stab th:nth-child(3) { display: none; } }
+
+/* 📍 GUIDA (4.10.0): guidami alla nave e ai portoni */
+.gd-pos h2 { margin: 0 0 6px; }
+.gd-src { margin-bottom: 4px; }
+.gd-big { font-size: 1.35rem; color: var(--amber); }
+.gd-paste { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.gd-paste input { flex: 1 1 260px; margin: 0; }
+.gd-paste button { width: auto; margin: 0; }
+.gd-target { border-left: 4px solid var(--cyan); min-height: 90px; }
+.gd-tl { display: flex; align-items: center; gap: 8px; font-size: 1.1rem; }
+.gd-tl button { margin-left: auto; width: auto; }
+.gd-none { font-size: 1.05rem; color: var(--dim); padding: 18px 0; }
+.gd-dist { font: 700 3.4rem/1.1 ui-monospace, Consolas, monospace; color: var(--green); margin: 6px 0 2px; }
+.gd-turn { font: 700 1.9rem/1.2 ui-monospace, Consolas, monospace; color: var(--amber); display: flex; align-items: center; gap: 14px; margin: 6px 0; }
+.gd-turn.sm { font-size: 1.15rem; font-weight: 400; display: block; }
+.gd-arrow { display: inline-block; font-size: 2.6rem; transition: transform .4s; }
+.gd-step { font-size: 1.05rem; margin: 4px 0; }
+.gd-notes { font-size: .85rem; margin-top: 6px; }
+.gd-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; }
+.gd-cols h3 { margin: 0 0 8px; }
+.gd-save, .gd-add { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0; }
+.gd-save input { flex: 1 1 200px; margin: 0; }
+.gd-add input { width: 170px; margin: 0; } .gd-add button { width: auto; margin: 0; }
+.gd-go { min-height: 64px; font-size: 1.15rem; font-weight: 700; letter-spacing: .05em; width: 100%; margin: 6px 0; }
+.gd-save .gd-go { flex: 1 1 220px; width: auto; }
+.gd-card { background: #07111b; border: 1px solid var(--line); border-left: 4px solid var(--cyan); border-radius: 6px; padding: 10px 12px; margin: 8px 0; }
+.gd-card.on, .gd-door.on { border-color: var(--green); box-shadow: 0 0 0 1px var(--green) inset; }
+.gd-ch { display: flex; justify-content: space-between; gap: 8px; font-size: 1.05rem; }
+.gd-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+.gd-row button, .gd-row select { width: auto; margin: 0; }
+.gd-row .done { border-color: var(--green); color: var(--green); }
+.gd-check { font-size: .9rem; margin-top: 4px; }
+.gd-doors { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 4px; }
+.gd-door { background: #07111b; border: 1px solid var(--line); border-radius: 6px; padding: 10px; text-align: center; }
+.gd-door .gd-row { justify-content: center; }
+.gd-doorbtn { width: 100%; min-height: 110px; font: 700 1.7rem/1.1 ui-monospace, Consolas, monospace; letter-spacing: .08em; margin: 0 0 6px; }
+.gd-doorbtn:disabled { opacity: .45; }
+#gd-msg:empty { display: none; }

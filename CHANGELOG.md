@@ -1,5 +1,17 @@
 # Registro delle modifiche
 
+## 4.10.0-web — 📍 GUIDA: guidami alla nave e ai portoni
+
+- Nuova scheda **📍 GUIDA** nel menu principale.
+- **Automatico col ponte:** scrivi `/showlocation` nella chat del gioco e la posizione arriva da sola. Il ponte guarda gli appunti del PC una volta al secondo e tiene solo le righe `Coordinates: x:… y:… z:…`: il resto che copi non viene salvato né mandato. Senza ponte la incolli tu.
+- **GUIDAMI ALLA NAVE:** accanto alla nave fai `/showlocation` e premi LA NAVE È QUI. Poi da dove sei: distanza (sulla superficie e in linea d'aria), più in alto o più in basso, e col ponte acceso "GIRA A DESTRA DI 28°" (dalla prua del gioco).
+- A terra il punto gira col pianeta (stessa durata del giorno dell'ATLANTE, Stanton e Pyro; Nyx no, e lo dice). In volo vicino a un pianeta, fra un `/showlocation` e l'altro, la posizione è stimata con prua e velocità.
+- Nello spazio la prua non basta (il gioco non manda beccheggio e rollio): distanza, più il luogo da puntare e di quanti gradi è fuori.
+- **🎯 sono accanto: controlla:** rifai `/showlocation` vicino alla nave e NAVCOM ti dice lo scarto e quanto ha girato davvero il pianeta. È la prova della rotazione in gioco.
+- **PORTONI:** per ogni stazione due tasti grandi, PORTONE A e PORTONE B, ognuno con due punti (FUORI a circa 500 m e SOGLIA). Prima ti porta a FUORI, poi dritto alla soglia. Ti avvisa se il portone è dall'altra parte della stazione. **⏳ ASPETTO L'ATC** ti manda in un punto vicino a tutti e due i portoni.
+- Il frame di Pyro (ruotato di 85,23° fra le fonti) viene scelto da solo dal primo punto a terra e poi ricordato.
+- Ponte: `posizione` nel flusso, `GET/POST /api/guida` (file telemetria/dati/guida.json, così PC e telefono vedono gli stessi punti).
+
 ## 4.9.0-web — saldo sempre salvato, elenco navi in vendita
 
 - Saldo: ogni saldo nuovo che il gioco manda (ponte acceso) entra subito nel portafoglio, senza aspettare il registro del ponte; quando la riga del ponte arriva si aggancia a quella, niente doppioni.

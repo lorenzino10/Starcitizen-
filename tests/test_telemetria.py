@@ -358,3 +358,47 @@ def test_programma_dal_repo_dati_dal_sito(tmp_path, monkeypatch):
         assert chiesti == ["data/destinations/market.json"]
     finally:
         srv.shutdown()
+
+
+def test_appunti_prende_solo_showlocation():
+    from navcom_tm.appunti import Appunti, estrai, luogo_da_vista
+    assert estrai("Coordinates: x:-18930539540.392610 y:-2610158765.943073 z:0.000000") == {"x": -18930539540.39261, "y": -2610158765.943073, "z": 0.0}
+    assert estrai("la mia password segreta") is None
+    testi = iter(["ciao", "Coordinates: x:1 y:2 z:3", "Coordinates: x:1 y:2 z:3", "password123", "Coordinates: x:4 y:5 z:6"])
+    a = Appunti(leggi=lambda: next(testi), luogo=lambda: {"sistema": "Pyro", "catena": ["Pyro", "Ruin Station"], "nave": "Ironclad"})
+    assert a.attivo
+    assert a.controlla(1000) is False  # "ciao": non e' una posizione
+    assert a.controlla(2000) is True
+    assert a.controlla(3000) is False  # stesso testo
+    assert a.controlla(4000) is False  # altro testo: non tenuto
+    p = a.pacchetto()["ultima"]
+    assert p["x"] == 1 and p["t_ms"] == 2000 and p["sistema"] == "Pyro" and "password" not in json.dumps(a.pacchetto())
+    assert a.controlla(5000) is True and a.pacchetto()["ultima"]["n"] == 2
+    st = Stato()
+    st.vista = {"gioco": "in_gioco", "io": {"luogo": [{"id": "1", "nome": "Pyro"}, {"id": "2", "nome": "Ruin Station"}]}, "nave": {"nome": "Ironclad"}}
+    assert luogo_da_vista(st) == {"sistema": "Pyro", "catena": ["Pyro", "Ruin Station"], "nave": "Ironclad"}
+    st.appunti = a
+    assert st.pacchetto()["posizione"]["ultima"]["x"] == 4
+
+
+def test_guida_salvata_sul_pc(tmp_path):
+    import http.client
+    file = str(tmp_path / "guida.json")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), gestore(Stato(), Registro(), None, web=False, sito=None, guida=file))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        def chiedi(metodo, percorso, corpo=None, intest=None):
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=5)
+            c.request(metodo, percorso, body=corpo, headers=intest or {})
+            r = c.getresponse()
+            return r.status, json.loads(r.read() or b"null")
+        h = {"Content-Type": "application/json", "X-NAVCOM": "1"}
+        assert chiedi("GET", "/api/guida") == (200, {})
+        assert chiedi("POST", "/api/guida", json.dumps({"at": 5}), {"Content-Type": "application/json"})[0] == 403
+        assert chiedi("POST", "/api/guida", json.dumps({"at": 10, "ships": [{"name": "Ironclad"}]}), h) == (200, {"salvato": True})
+        st, r = chiedi("POST", "/api/guida", json.dumps({"at": 5, "ships": []}), h)  # piu' vecchia: non sovrascrive
+        assert r["salvato"] is False and r["guida"]["ships"][0]["name"] == "Ironclad"
+        assert chiedi("GET", "/api/guida")[1]["at"] == 10
+        assert chiedi("POST", "/api/guida", "x" * 300_001, h)[0] == 413
+    finally:
+        srv.shutdown()

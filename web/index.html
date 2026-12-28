@@ -27,6 +27,7 @@
     <button role="tab" data-tab="live">📡 LIVE</button>
     <button role="tab" data-tab="mining">⛏ MINING</button>
     <button role="tab" data-tab="fleet">🅿 NAVI</button>
+    <button role="tab" data-tab="guide">📍 GUIDA</button>
     <button role="tab" data-tab="shop">💰 NEGOZIO</button>
     <button role="tab" data-tab="atlas">🌌 MAPPA</button></span>
   <span class="tabgroup tg-more"><small>ALTRO</small>
@@ -129,6 +130,25 @@
     <datalist id="nv-ships"></datalist><datalist id="nv-places"></datalist>
   </form>
   <p class="hint">Col ponte telemetria acceso (icona NAVCOM sul desktop) la nave si segna da sola quando scendi, quando chiudi il gioco a bordo o se crolla. Il gioco non dice il numero dell'hangar o del pad: scrivilo nella nota. Le navi segnate dal gioco restano sul PC (telemetria/dati), le vedi anche dal telefono collegato al ponte.</p>
+</section>
+
+<section id="tab-guide" class="tab gd">
+  <div class="panel gd-pos">
+    <h2>📍 DOVE SEI</h2>
+    <div id="gd-pos-box"></div>
+    <form class="gd-paste" data-f="paste" autocomplete="off">
+      <input name="testo" placeholder="incolla qui /showlocation  (Coordinates: x:… y:… z:…)">
+      <button type="submit" class="small">OK</button>
+      <button type="button" class="small" id="gd-paste-btn" title="Legge gli appunti di questo dispositivo">📋 INCOLLA</button>
+    </form>
+  </div>
+  <div class="panel gd-target" id="gd-target"></div>
+  <p class="err" id="gd-msg"></p>
+  <div class="gd-cols">
+    <div class="panel" id="gd-ships"></div>
+    <div class="panel" id="gd-doors"></div>
+  </div>
+  <p class="hint">Il gioco non manda le coordinate in telemetria: ogni posizione è un tuo <b>/showlocation</b>. Fra uno e l'altro, in volo vicino a un pianeta, NAVCOM stima dove sei con prua e velocità: ogni tanto rifallo. A terra i punti girano col pianeta (dati della community, Stanton e Pyro; Nyx no). Prova consigliata: accanto alla nave rifai /showlocation e premi 🎯. I punti salvati stanno anche sul PC (telemetria/dati/guida.json), uguali sul telefono.</p>
 </section>
 
 <section id="tab-shop" class="tab sh">
