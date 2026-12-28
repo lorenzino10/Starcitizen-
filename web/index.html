@@ -28,6 +28,7 @@
     <button role="tab" data-tab="mining">⛏ MINING</button>
     <button role="tab" data-tab="fleet">🅿 NAVI</button>
     <button role="tab" data-tab="guide">📍 GUIDA</button>
+    <button role="tab" data-tab="enemy">☠ BASI NEMICHE</button>
     <button role="tab" data-tab="shop">💰 NEGOZIO</button>
     <button role="tab" data-tab="atlas">🌌 MAPPA</button></span>
   <span class="tabgroup tg-more"><small>ALTRO</small>
@@ -151,6 +152,19 @@
     <div class="panel" id="gd-doors"></div>
   </div>
   <p class="hint">Il gioco non manda le coordinate in telemetria: ogni posizione è un tuo <b>/showlocation</b>. Fra uno e l'altro, in volo vicino a un pianeta, NAVCOM stima dove sei con prua e velocità: ogni tanto rifallo. A terra i punti girano col pianeta (dati della community, Stanton e Pyro; Nyx no). Prova consigliata: accanto alla nave rifai /showlocation e premi 🎯. I punti salvati stanno anche sul PC (telemetria/dati/guida.json), uguali sul telefono.</p>
+</section>
+
+<section id="tab-enemy" class="tab en">
+  <div class="panel en-bar">
+    <h2>☠ BASI NEMICHE</h2>
+    <p id="en-meta" class="dim"></p>
+    <div id="en-filters" class="chips"></div>
+  </div>
+  <div class="en-cols">
+    <div class="en-list" id="en-list"></div>
+    <div class="panel en-detail" id="en-detail"></div>
+  </div>
+  <p class="hint">Ogni riquadro dice da dove viene il dato: <span class="en-src src-g">FILE DI GIOCO</span> (starmap, fazioni e missioni del gioco), <span class="en-src src-c">COMMUNITY</span> (guide dei giocatori, da verificare), <span class="en-src src-s">STIMA NAVCOM</span> (giudizio per chi gioca da solo, ricavato dai numeri del gioco), <span class="en-src src-n">NON NEI FILE</span>. Torrette e contraerea delle basi non sono nei file esportati. 🗺 MAPPA apre ESPLORA sulla base: Esc per tornare.</p>
 </section>
 
 <section id="tab-shop" class="tab sh">

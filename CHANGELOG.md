@@ -1,5 +1,13 @@
 # Registro delle modifiche
 
+## 4.12.0-web — ☠ BASI NEMICHE (PROVA)
+
+- Nuova scheda **☠ BASI NEMICHE** nel menu principale. È una **prova** con 8 basi di Pyro: Shadowfall, Last Ditch, Stonetree, Scarper's Turn (XenoThreat), Rustville (Headhunters), Ruin Station, Checkmate, Orbituary (zone contese).
+- Per ogni base: chi la comanda, se è **OSTILE**, **DIPENDE DA TE** (gang neutrale: ostile con reputazione bassa) o **ZONA CONTESA**; **difficoltà ufficiale** del gioco (4 voti da 1 a 7: combattimento, carico mentale, rischio, esperienza) presa dalle missioni che ti mandano ad attaccarla; **nemici** (quanti e di che tipo: soldati, assalto ravvicinato, cecchini, tecnici, corazzati pesanti) e navi; **cosa c'è dentro** (bersagli delle missioni, servizi; porte, tessere e bottino delle zone contese dalla community); missioni con grado richiesto, tempo e ricompense; **DA SOLO** con un consiglio per le tue navi.
+- Ogni riquadro dice da dove viene il dato: FILE DI GIOCO (scunpacked 5.0), COMMUNITY (da verificare), STIMA NAVCOM, NON NEI FILE (torrette e contraerea).
+- **🗺 MAPPA** apre ESPLORA direttamente sulla base (pianeta o luna giusta, scheda del luogo).
+- Dati: `web/tools/fetch_enemy.mjs` (nuovo passo del workflow Pages) scrive `data/enemy/bases.json`.
+
 ## 4.11.0-web — 📍 GUIDA: guidami alla nave e ai portoni
 
 - Nuova scheda **📍 GUIDA** nel menu principale.

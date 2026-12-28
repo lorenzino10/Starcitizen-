@@ -26,11 +26,12 @@ import { initMining } from './ui-mining.js';
 import { initShop } from './ui-shop.js';
 import { initFleet } from './ui-fleet.js';
 import { initGuide } from './ui-guide.js';
+import { initEnemy } from './ui-enemy.js';
 import { HomeState } from './home/state.js';
 import { RESET_GROUPS, NEVER_TOUCHED, applyReset, undoReset, lastUndo } from './home/reset.js';
 
-const VERSION = '4.11.0-web';
-const CACHE_NAME = 'navcom-v4.11.0'; // deve coincidere con CACHE in sw.js
+const VERSION = '4.12.0-web';
+const CACHE_NAME = 'navcom-v4.12.0'; // deve coincidere con CACHE in sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = { [STATUS.VERIFIED]: '🟢', [STATUS.DATA]: '🔵', [STATUS.THEORETICAL]: '🟠' };
@@ -63,6 +64,7 @@ let mining = null;
 let shop = null;
 let fleet = null;
 let guideUi = null;
+let enemyUi = null;
 
 // ---------------------------------------------------------------- utilita'
 function parseNum(s) {
@@ -675,6 +677,7 @@ function showTab(name) {
   if (name === 'shop') shop?.show();
   if (name === 'fleet') fleet?.show();
   if (name === 'guide') guideUi?.show();
+  if (name === 'enemy') enemyUi?.show();
   if (name === 'live') liveUi?.show();
   // uno strumento avanzato aperto da un collegamento: mostra il menu completo
   if (document.querySelector(`.tg-more [data-tab="${name}"]`)) setMore(true, false);
@@ -803,6 +806,10 @@ async function main() {
   try {
     guideUi = initGuide({ $, esc, live, geo: () => atlas?.geo?.() ?? null });
   } catch (e) { console.error(e); $('gd-target').innerHTML = `<p class="err">GUIDA non avviata: ${esc(e.message)}</p>`; }
+  try {
+    // 🗺 MAPPA: apre ESPLORA (mappa 3D + scheda del luogo) direttamente sulla base
+    enemyUi = initEnemy({ $, esc, openMap: async (id) => { if (!atlas?.geo?.()?.get(id)) { banner('Questa base non è nella mappa: i dati dell\'ATLANTE non sono caricati.', 'err'); return; } const sys = atlas.geo().get(id).system; setExplore(true); if (sys !== system) await switchSystem(sys); atlas.select(id); } });
+  } catch (e) { console.error(e); $('en-list').innerHTML = `<p class="err">BASI NEMICHE non avviato: ${esc(e.message)}</p>`; }
   let moreSaved = false; try { moreSaved = localStorage.getItem('navcom.more') === '1'; } catch { /* */ }
   setMore(moreSaved, false);
   $('more-btn').onclick = () => { const on = !document.body.classList.contains('more'); setMore(on); if (!on && document.querySelector('.tg-more button.active')) showTab('flight'); };
