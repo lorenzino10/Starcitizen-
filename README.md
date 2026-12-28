@@ -6,7 +6,9 @@ cui interrompere manualmente un salto per avvicinarsi a un punto arbitrario e
 le interruzioni per l'Aaron Halo.
 
 Non legge la memoria del gioco, non tocca i file del client, non automatizza
-comandi e non interagisce con l'anti-cheat. Le posizioni si inseriscono a mano.
+comandi e non interagisce con l'anti-cheat. Dalla 4.4.0 può leggere la **telemetria
+ufficiale** di Star Citizen 5.0 tramite il ponte locale (`avvia_telemetria.bat`, solo
+lettura): vedi [docs/TELEMETRIA.md](docs/TELEMETRIA.md).
 
 ## Versione web (GitHub Pages), consigliata
 

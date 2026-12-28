@@ -1,6 +1,6 @@
 # Registro delle modifiche
 
-## 3.4.1-web (2026-11-26): ESPLORA, IL POSTO
+## 4.9.1-web — ESPLORA, IL POSTO (storia e riassunto del luogo)
 - **📖 IL POSTO** in cima alla scheda di ESPLORA: un riassunto in italiano scritto solo con i dati presenti
   (cos'è e dove sta, giorno/notte e ora locale o durata del giorno, temperatura, aria, paesaggi, giurisdizione,
   armistizio, servizi) e la **storia** del luogo: la descrizione ufficiale nei file di gioco (CIG, in inglese),
@@ -8,6 +8,180 @@
   minerali, cose da raccogliere e creature.
 - **Meteo**: resta N.D. con il motivo spiegato. Il gioco genera tempeste, nebbia e vento sul momento e nessuna
   fonte pubblica dati per luogo; la Wiki starcitizen.tools vieta la lettura automatica (robots.txt).
+
+## 4.9.0-web — saldo sempre salvato, elenco navi in vendita
+
+- Saldo: ogni saldo nuovo che il gioco manda (ponte acceso) entra subito nel portafoglio, senza aspettare il registro del ponte; quando la riga del ponte arriva si aggancia a quella, niente doppioni.
+- NEGOZIO › **🚀 NAVI E VEICOLI IN VENDITA**: 182 modelli con prezzo aUEC (controllo del 27/12/2026), cosa fanno e dove costano meno; tabella dei 5 rivenditori (tocca una riga per filtrare), filtri navi/terrestri, "posso comprarla" / "mi manca poco" col tuo saldo.
+
+## 4.8.0-web — 🅿 NAVI: dove sono parcheggiate le navi
+
+- Nuova scheda **🅿 NAVI** nel menu principale: una scheda per nave con il posto dove l'hai lasciata, da quanto, lo stato (parcheggiata, nell'hangar, ferma nello spazio, distrutta da reclamare, gioco chiuso a bordo) e i posti di prima.
+- Col ponte acceso si segna **da sola**: quando scendi dalla nave, quando il gioco si chiude con te a bordo, o se la nave crolla. Risalire e riscendere nello stesso posto non crea righe nuove.
+- Nota per ogni nave (hangar, pad, piano): il gioco non dice il numero dell'hangar né del pad.
+- Aggiungi o togli a mano. A ponte spento restano in questo browser e passano al ponte appena si collega.
+- Ponte: tabella `parcheggi` nel registro, `/api/parcheggi` e `POST /api/parcheggio` (X-NAVCOM, come i tasti).
+
+## 4.7.0-web — parola per il telefono, via QR e ologramma
+
+- Telefono: niente più QR e Google Authenticator. Il ponte crea `telemetria/dati/parola.txt` (solo sul PC) con una parola; sul telefono la scrivi una volta e resta dentro 30 giorni. Cambi la parola nel file → tutti i telefoni la devono riscrivere. Maiuscole e spazi non contano; 5 tentativi sbagliati al minuto, poi pausa.
+- Tolto il pulsante 📱 COLLEGA TELEFONO e la pagina /abbina.
+- Ologramma 3D tolto del tutto: niente download del modello RSI, niente /api/modello, niente ship3d.js né OpenCTM.
+
+## 4.6.3-web — tasti grandi e diario dei tasti
+
+- Tasti grandi (72 px) su tutte le pagine della plancia, non solo NAVE; assistenze più alte.
+- Il ponte scrive ogni tasto premuto e la risposta del gioco in telemetria/dati/tasti.log (solo sul PC), anche quando il telefono non è abbinato.
+
+## 4.6.2-web — tocchi sulla plancia
+
+- La plancia si ridisegnava a ogni dato del gioco (fino a 20 volte al secondo): un tocco col dito poteva finire su un tasto appena sostituito e andare perso (assistenze che "non cambiano mai"). Ora non si ridisegna col dito giù e al massimo 5 volte al secondo, e solo se è cambiato qualcosa.
+- Simulatore: le assistenze cambiano davvero quando premi il tasto.
+
+## 4.6.1-web — plancia ridisegnata
+
+- Via MODO NAV, MODO SCM, CAMBIA MODO dalla pagina NAVE e "chiama il bersaglio" da COMUNICAZIONI (restano in ALTRO › TUTTI). VTOL resta.
+- ENERGIA, COMUNICAZIONI e ALTRO grandi in alto, tasti della NAVE più grandi, barra in basso invariata.
+- L'aspetto segue il costruttore della nave su cui sei: Anvil verde, Drake ambra squadrato, Aegis bianco/rosso, RSI azzurro. Simulatore con NAVE=ironclad/eclipse.
+
+## 4.6.0-web — telemetria LIVE + 4.5.0 insieme
+
+- Unite la 4.5.0 (scarico a stiva piena, casse da 32, Ironclad) e il lavoro di telemetria (LIVE, plancia Liberator, pulizia menu 4.4.1).
+
+## 4.4.1-web — pulizia menu
+
+- Tolte su richiesta di Lorenzo: MISSIONI (scheda, codice e test), MISSION CONTROL, LOGISTICS, DESTINAZIONI. Le ultime tre restano solo come archivio dati dietro le quinte: servono a MAPPA, NEGOZIO e PIANO DI VOLO.
+- Tolti i pulsanti che portavano lì (MINING › missioni di mining, NEGOZIO › scheda negozio, MAPPA › scheda/missioni qui).
+
+## 4.4.0-web (2026-12-21): 📡 LIVE, telemetria ufficiale di Star Citizen 5.0 (fase 1)
+- **PONTE TELEMETRIA** (`avvia_telemetria.bat`, cartella `telemetria/`): programma Python sul tuo PC che legge
+  l'**API Telemetry ufficiale** di Star Citizen 5.0 (gRPC su 127.0.0.1:2942, con la passphrase del gioco) e la
+  passa a NAVCOM. **Solo lettura**: non chiama mai i comandi del gioco, niente memoria, niente file del client.
+  Si riconnette da solo, spiega cosa manca (gioco chiuso, telemetria spenta, passphrase sbagliata).
+- **Registro sul PC** (SQLite in `telemetria/dati/`, mai su GitHub): ogni salto quantum (da, verso, distanza,
+  durata, carburante quantum usato, nave, completo o interrotto), ogni luogo visitato, ogni cambio di saldo.
+- **📡 LIVE** (menu principale): dove sei (catena di nomi del gioco abbinata ai luoghi NAVCOM), quantum in corso
+  con ETA e distanza vere, autonomia col consumo misurato sui tuoi salti, contratto tracciato con scadenza,
+  nave (scafo, scudi per faccia), **DIARIO VOLI**.
+- **PIANO DI VOLO con il ponte acceso**: partenza presa da dove sei, nave presa da quella che piloti (stiva e
+  drive di serie), tappa evidenziata quando ci arrivi e **segnata fatta da sola quando riparti in quantum**
+  (ANNULLA sempre disponibile), avviso carburante sul giro, **tempi quantum tarati** sui tuoi salti veri
+  (mediana su almeno 3 salti completi oltre 1 Gm). Tutto disattivabile dalle spunte.
+- **Telefono**: `avvia_telemetria.bat telefono` apre il ponte alla rete di casa. Il ponte serve tutto NAVCOM e
+  chiede un **codice Google Authenticator** (abbinamento col QR solo dal PC, `/abbina`; telefono ricordato 30
+  giorni; 5 tentativi al minuto). Dal PC stesso non serve codice.
+- **Prova senza gioco**: `avvia_telemetria.bat prova` usa un simulatore con un giro Port Tressler → ARC-L1 →
+  Area18 → Everus Harbor → Lorville.
+- **Fase 2, soldi veri**: il **PORTAFOGLIO** si aggiorna da solo col saldo del gioco (badge "📡 dal gioco";
+  i movimenti scritti a mano restano). Ogni movimento ha un **motivo dedotto**: paga del contratto tracciato,
+  rifornimento, riparazione, spesa. In LIVE la sezione **💰 CONTI**: netto e aUEC/ora della sessione e di
+  oggi, barre degli ultimi 7 giorni, contratti pagati con media, spese per motivo. Con il ponte acceso
+  INCASSA nel PIANO DI VOLO non somma più la paga una seconda volta.
+- **Fase 3**: LIVE diviso in schede (SITUAZIONE, PLANCIA, CONTI, DIARIO, ALLARMI, SCATOLA NERA, LAG, CARRIERA).
+  - **🚀 PLANCIA**: ologramma 3D (WebGL2) con lo scafo colorato dalla salute, guscio scudi a 4 facce, lampo
+    rosso quando ti colpiscono, 10 spie, alimentazione, assistenze. Il modello è l'ologramma ufficiale RSI
+    (OpenCTM) che il ponte scarica **sul tuo PC** in `telemetria/cache/modelli` (mai nel repository);
+    altrimenti una sagoma generica. Decoder OpenCTM/LZMA di Juan Mellado (MIT) in `web/vendor/openctm-js`.
+  - **Tasti comando** (luci, porte, carrello, limitatore, ping...): spenti di serie. Si accendono solo con
+    `avvia_telemetria.bat comandi` e "Game Telemetry Actions" nel gioco. Un tuo clic = un'azione; scudi e
+    motori vanno premuti due volte. Gli allarmi non mandano mai comandi.
+  - **🔔 ALLARMI** a voce (italiano) e con suono: scudo per faccia, scafo, colpi, missili, carburante,
+    autonomia del piano, CrimeStat, armistizio, arrivo del quantum, scadenza del contratto. Gruppi spegnibili.
+  - **⬛ SCATOLA NERA**: il ponte tiene sempre gli ultimi 2 minuti (2 campioni al secondo) e li salva quando
+    muori, finisci a terra o la nave crolla; grafico scafo/scudi/velocità con colpi ed eventi.
+  - **📶 LAG**: FPS tuoi e del server, ping, pacchetti persi, GPU/CPU; dice se è colpa del server, della rete o del PC.
+  - **🏆 CARRIERA**: ore, salti, Gm, guadagni, luoghi e rotte più fatte, giornata migliore.
+  - Ponte: CORS con credenziali sistemato (dal sito pubblicato le richieste al ponte venivano bloccate).
+- Limiti del gioco: niente coordinate XYZ, solo il contratto tracciato, niente cargo in SCU, una sola
+  percentuale di scafo. Schema `sc.game.telemetry.v1` dell'SDK 5.0.0: a ogni patch può cambiare.
+## 4.5.0-web (2026-12-26): CASSE DA 32 e Ironclad
+- **Cassa più grande** per ogni contratto (modulo ✎ e IMPORTA DA FOTO: 32 "mega", 24, 16, 8, 4, 2, 1, oppure
+  "non so"). Dalla foto si legge solo se il testo la scrive ("contenitori fino a 32 SCU").
+- **Le casse contano**: con la Drake Ironclad il piano controlla che le casse entrino davvero nelle griglie dei
+  file di gioco (davanti 2 × 7,5×25×7,5 m da 720 SCU, dietro 2 × 7,5×12,5×7,5 m da 360, 5 secure da 8). La
+  cassa da 32 è lunga 10 m e va solo per il lungo: ne entrano al massimo **54 (1.728 SCU, non 2.200)**. Se non
+  ci stanno, il piano ti manda a scaricare prima. Stesso controllo per la C2 (20 casse da 32).
+- **Ordine**: resta il giro più veloce con meno fermate (un luogo si visita una volta per tutti i contratti).
+  A parità quasi esatta vince l'ordine che carica **prima le casse da 32**; a ogni fermata le casse grandi sono
+  in cima all'elenco, con le casse stimate di ogni ritiro.
+- **Drake Ironclad** è la nave di partenza (anche sui piani già salvati, una volta sola: poi resta la tua scelta).
+  Se scrivi in STIVA un numero diverso da 2.200 (carico oltre la griglia) le griglie non si usano e contano solo
+  gli SCU.
+
+## 4.4.0-web (2026-12-26): SCARICO AUTOMATICO a stiva piena
+- **Scarico automatico** nel PIANO DI VOLO (prende il posto di "rispetta la stiva"): quando a bordo arrivi alla
+  soglia scelta (stiva piena, 95%, **90%** di serie, 85, 80, 75%) o il prossimo ritiro non entra, il piano ti
+  manda a scaricare e poi torni a caricare. La tappa è segnata in rosso **🟥 VAI A SCARICARE** con quanto hai a
+  bordo e il perché. Esempio Drake Ironclad 2.200 SCU: tre ritiri e sei a 2.000 → vai a scaricare.
+- **IMPORTA DA FOTO** chiede subito **CON CHE NAVE?**: nave, stiva e scarico automatico sono gli stessi della
+  barra in alto, e sotto vedi la soglia in SCU e quanta merce hanno i contratti.
+- Gli SCU di ogni ritiro restano stime finché non scrivi quelli veri e premi FATTO: il piano si ricalcola e, se
+  hai caricato più del previsto, la tappa dopo diventa lo scarico.
+- Carichi oltre la griglia? Scrivi in STIVA quanto ci metti davvero: la soglia si calcola su quel numero.
+  Lo scarico automatico si accende una volta da solo sui piani già salvati; se lo spegni resta spento.
+
+## 4.3.0-web (2026-12-21): IMPORTA DA FOTO, PORTAFOGLIO, NEGOZIO
+- **📷 DA FOTO** nel PIANO DI VOLO: trascini, scegli o incolli le foto dei contratti, anche fatte col telefono
+  al monitor. NAVCOM legge merce, SCU, consegna, ritiri e paga, li abbina ai luoghi dei file di gioco e ti mostra
+  una scheda da controllare: quello che non è sicuro resta evidenziato, niente entra nel piano senza il tuo ✓.
+  Riconosce i doppioni, i gateway con l'indicazione "(Pyro→Nyx)", le consegne già iniziate e i contratti con
+  più consegne.
+- **Più foto della stessa missione**: le foto scelte insieme (o aggiunte con "📷 aggiungi un'altra foto") si
+  uniscono in un solo contratto; i numeri letti in modo diverso fra le foto restano evidenziati.
+- Lettura **locale** (Tesseract dentro il sito, gratis, offline) con soglia adattiva in due passaggi: legge le
+  foto ravvicinate del telefono (prova sulle 8 foto del 20/12: 6 lette, le 2 da lontano no). SCU e paga a volte
+  escono sbagliati: vanno controllati. La lettura AI con chiave propria resta facoltativa, nascosta in
+  "Altre opzioni".
+- **💰 PORTAFOGLIO**: saldo aUEC scritto a mano; ogni contratto consegnato ha **INCASSA**, che aggiunge la paga.
+  Registro movimenti con annulla. Il saldo è salvato nel browser: PC e telefono hanno ognuno il suo.
+- **💰 NEGOZIO** (menu principale): cosa puoi comprare con il saldo, nel posto dove costa meno: navi, armi delle
+  navi, missili/siluri/bombe, componenti, armi personali, armature, mining. Filtri "posso comprare",
+  "mi manca poco", sistema, ricerca anche in italiano. Prezzi segnalati dalla community (UEX) con la data;
+  i prezzi delle navi nei concessionari arrivano dal prossimo aggiornamento notturno del sito.
+
+## 4.2.0-web (2026-12-20): tutte le navi, stiva libera
+- **NAVE**: elenco di tutte le 235 navi dei file di gioco (anche Anvil Liberator). Scegliendo una nave si
+  prendono stiva e drive quantico di serie (Liberator: 400 SCU, Pontes; M2/A2: Pontes; C2: Kama).
+- **Stiva libera** (di serie): l'ordine delle soste non dipende più dalla stiva, perché in gioco si carica anche
+  oltre. Se il carico supera la stiva compare solo un avviso. Spunta "rispetta la stiva" per tornare al piano che
+  scarica a metà giro.
+
+## 4.1.0-web (2026-12-20): PIANO DI VOLO sul tempo
+- L'ordine delle tappe ora è scelto sul **tempo totale**, non sulla distanza: quantum (modello a due stadi con
+  velocità, ingaggio e accelerazioni del drive dai file di gioco; C2/M2/A2: **Kama** di serie), spool,
+  allineamento, salti fra sistemi, discesa e risalita dai pianeti, sosta a ogni fermata.
+- Ogni tappa mostra **orario di arrivo** e durata del viaggio; in alto durata totale e ora di fine.
+  "↻ ricalcola adesso" e ogni ✓ FATTO ripartono dall'ora attuale.
+- **Luoghi a terra** (città, basi): girano col pianeta. La posizione usata è quella all'orario di arrivo
+  (rotazione reale, stessa fonte dell'ATLANTE 3D), con ora locale e giorno/notte all'arrivo. Stazioni e punti di
+  Lagrange sono fermi: in Star Citizen i pianeti non orbitano.
+- ⏱ TEMPI: drive (58 dai file 4.10.3), minuti di sosta, discesa+risalita, salto, secondi di allineamento.
+  Sono stime da adattare ai tuoi tempi reali; la durata del tunnel di salto non è nei file.
+
+## 4.0.0-web (2026-12-20): PIANO DI VOLO, MISSIONI per mestiere, MINING, menu semplice
+- **🧭 PIANO DI VOLO** è la nuova schermata di apertura. Scrivi i contratti accettati (merce, SCU totali, dove
+  consegnare, luoghi di ritiro) e NAVCOM ordina le tappe per fare meno strada: a ogni fermata dice dove andare
+  (distanza QT), cosa **caricare**, cosa **scaricare** e quanto è piena la stiva. Se la merce non entra tutta
+  (es. 1.130 SCU su una C2 da 696) il piano scarica a metà giro e poi riparte.
+- Il gioco mostra solo il totale del contratto: gli SCU dei singoli ritiri sono **stimati** (parti uguali, ≈).
+  Alla tappa scrivi quanti SCU hai caricato davvero e premi **✓ FATTO**: il resto del piano si ricalcola da lì.
+  **↶ ANNULLA ULTIMO FATTO** torna indietro (30 passi).
+- Cambio di sistema dai gateway, con il salto contato. Distanze in linea retta, ostacoli non controllati.
+- Esempio pronto: i 5 contratti Red Wind Linehaul del 20/12 (Carbon e Potassium per Ruin Station, Pyro).
+- **📋 MISSIONI**: una pagina per ogni mestiere (trasporto, consegne, cacciatore di taglie, mercenario, mining,
+  recupero, indagini, servizi, prioritarie, raccolta, corse, Wikelo, altro) con il numero di missioni. Ricerca
+  libera su titolo, compagnia, merce e sistema ("carbon pyro", "red wind"), filtro sistema e legali/illegali.
+  Raggruppa per **raggio** (interstellare, stellare, planetaria, locale: dai file, o dedotto dai luoghi quando
+  sono tutti attorno allo stesso pianeta), per sistema o per compagnia. Un tocco apre i dettagli (grado,
+  reputazione, cassa massima, tempo limite, rischio, attesa).
+- **⛏ MINING**: *Dove trovo un minerale* (luoghi, mezzo NAVE/ROC/A MANO, quante rocce lo contengono, % massima,
+  tipo di roccia) e *Cosa trovo in un luogo* (rocce per mezzo con frequenza e composizione). Dati dai file di
+  gioco (scunpacked resources/locations.json + resources.json, 62 luoghi, 33 minerali), scritti dal workflow in
+  `data/atlas/mining.json`. Niente prezzi (nessuna fonte collegata) né coordinate delle rocce (le genera il gioco).
+- **5.0**: il gioco è alla 5.0 (Nyx I) ma i file estratti pubblici sono ancora alla 4.10.3; le pagine lo dicono
+  e il sito si aggiorna da solo appena escono.
+- **Menu semplice**: in vista solo PIANO DI VOLO, MISSIONI, MINING, MAPPA. Il resto (anche MISSION CONTROL) sta in **☰ ALTRI STRUMENTI**
+  (scelta ricordata). PUNTI PERSONALI e ROTTE SALVATE tolti dal menu: i dati restano salvati e nel backup.
 
 ## 3.4.0-web (2026-11-26): ESPLORA e RESET SCELTE
 - **🔭 ESPLORA** (barra in alto): solo la mappa 3D a tutto schermo. Una ricerca ("Dove vuoi andare?") su

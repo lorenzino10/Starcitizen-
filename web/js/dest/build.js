@@ -253,7 +253,29 @@ export function buildMarket(raw, { fetchedAt = null } = {}) {
     commodityPrices.push([p.id_commodity, p.id_terminal, num(p.price_buy) || 0, num(p.price_sell) || 0, num(p.scu_buy), num(p.scu_sell_stock), num(p.scu_sell), num(p.status_buy), num(p.status_sell), clean(p.container_sizes), num(p.date_modified) ?? num(p.date_added)]);
   }
   const fuel = (raw.fuel_prices_all ?? []).map((f) => [f.commodity_name, f.id_terminal, num(f.price_buy), num(f.date_modified) ?? num(f.date_added)]);
-  return { meta: { source: 'uex', fetchedAt, items: Object.keys(items).length, itemPrices: itemPrices.length, commodityPrices: commodityPrices.length }, categories: cats, items, itemPrices, commodities, commodityPrices, fuel };
+  const { vehicles, vehiclePrices } = buildVehicleMarket(raw);
+  return { meta: { source: 'uex', fetchedAt, items: Object.keys(items).length, itemPrices: itemPrices.length, commodityPrices: commodityPrices.length, vehiclePrices: vehiclePrices.length }, categories: cats, items, itemPrices, commodities, commodityPrices, fuel, vehicles, vehiclePrices };
+}
+
+/**
+ * Navi in vendita nei concessionari (UEX vehicles + vehicles_purchases_prices_all).
+ * vehicles[id] = [nome, costruttore, SCU]; vehiclePrices = [veicolo, terminale, prezzo, data].
+ * Il nome viene dall'elenco veicoli; se manca si usa quello della riga di prezzo (vehicle_name).
+ */
+export function buildVehicleMarket(raw) {
+  const vehicles = {};
+  for (const v of raw.vehicles ?? []) {
+    if (!v?.id) continue;
+    vehicles[v.id] = [clean(v.name_full) ?? clean(v.name) ?? `veicolo ${v.id}`, clean(v.company_name) ?? null, num(v.scu)];
+  }
+  const vehiclePrices = [];
+  for (const p of raw.vehicles_purchases_prices_all ?? []) {
+    const price = num(p.price_buy) || num(p.price_buy_avg) || 0;
+    if (!p?.id_vehicle || !p.id_terminal || !(price > 0)) continue;
+    vehicles[p.id_vehicle] ??= [clean(p.vehicle_name) ?? clean(p.vehicle_name_full) ?? `veicolo ${p.id_vehicle}`, null, null];
+    vehiclePrices.push([p.id_vehicle, p.id_terminal, price, num(p.date_modified) ?? num(p.date_added)]);
+  }
+  return { vehicles, vehiclePrices };
 }
 
 /** Navi per PREPARA SPEDIZIONE (file di gioco): carburante, quantum, stiva, ruolo. Nessun valore stimato. */

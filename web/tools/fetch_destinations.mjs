@@ -112,6 +112,11 @@ try {
   for (const e of ['space_stations', 'cities', 'outposts', 'poi', 'terminals', 'categories', 'commodities', 'items_prices_all', 'commodities_prices_all', 'fuel_prices_all']) {
     raw[e] = await getJson(`https://api.uexcorp.uk/2.0/${e}`); await sleep(700);
   }
+  // navi in vendita (NEGOZIO): facoltative, se non rispondono il resto del mercato resta valido
+  for (const e of ['vehicles', 'vehicles_purchases_prices_all']) {
+    try { raw[e] = await getJson(`https://api.uexcorp.uk/2.0/${e}`); } catch (err) { console.error(`UEX ${e}: ${err.message}`); raw[e] = null; }
+    await sleep(700);
+  }
   uex = buildUexPlaces(raw, { resolve: resolveFull, suggest: makeSuggester(geo) });
   market = buildMarket(raw, { fetchedAt });
   const L = Object.values(uex.locations);

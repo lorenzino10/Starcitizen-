@@ -13,6 +13,7 @@ import { normalizePlaces, Geo } from '../js/atlas/geo.js';
 import { buildShips, SOURCE_URL } from '../js/atlas/scunpacked.js';
 import { buildMissionDb, atlasSubset, validateCatalog, compareVersions, publishMissions } from '../js/missions/build.js';
 import { gatewayLinks } from '../js/core/systems.js';
+import { buildMining } from '../js/mining/build.js';
 import { WIKI_API, fetchAllPages, missionsPageUrl, liveVersion } from '../js/missions/wiki.js';
 
 const outDir = new URL('../data/atlas/', import.meta.url);
@@ -56,7 +57,7 @@ function checkout() {
   const dir = join(tmpdir(), `scunpacked-${Date.now()}`);
   const git = (...a) => execFileSync('git', a, { stdio: ['ignore', 'inherit', 'inherit'], timeout: 900000 });
   git('clone', '--depth', '1', '--filter=blob:none', '--sparse', `${SOURCE_URL}.git`, dir);
-  git('-C', dir, 'sparse-checkout', 'set', '--no-cone', '/starmap_positions.json', '/trade_locations.json', '/ships.json', '/contracts/');
+  git('-C', dir, 'sparse-checkout', 'set', '--no-cone', '/starmap_positions.json', '/trade_locations.json', '/ships.json', '/contracts/', '/resources/locations.json', '/resources/resources.json');
   return dir;
 }
 
@@ -70,6 +71,7 @@ async function fallback(reason) {
     if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`);
     got[f] = await r.json();
   }
+  try { const r = await fetch(new URL('data/atlas/mining.json', PAGES_URL)); if (r.ok) got['mining.json'] = await r.json(); } catch { /* mining facoltativo */ }
   got['index.json'].fallback = { at: fetchedAt, reason, note: 'snapshot precedente riutilizzato: dati non aggiornati' };
   for (const [f, v] of Object.entries(got)) write(f, v);
   console.log(`riutilizzato lo snapshot del ${got['index.json'].generatedAt}`);
@@ -112,6 +114,15 @@ try {
   write('missions.json', cat);
   write('ships.json', { meta: { source: 'scunpacked-data ships.json', patch, fetchedAt, ships: ships.length }, ships });
   const index = { generatedAt: fetchedAt, patch, source: SOURCE_URL, geo: { places: places.length, systems: bySys }, missions: cat.meta, ships: ships.length, queue: cat.queue.length, contractsRead: contracts.length };
+  // MINING (4.0): depositi per luogo dai file di gioco; facoltativo, l'atlante non dipende da questo
+  try {
+    const rl = join(dir, 'resources', 'locations.json'), rr = join(dir, 'resources', 'resources.json');
+    if (existsSync(rl) && existsSync(rr)) {
+      const mining = buildMining(readJson(rl), readJson(rr), { patch, fetchedAt });
+      write('mining.json', mining); index.mining = mining.meta.places;
+      console.log(`mining: ${mining.meta.places} luoghi, ${mining.meta.elements} elementi`);
+    } else console.error('mining: file resources/ assenti in scunpacked');
+  } catch (e) { console.error(`mining: ERRORE ${e.message}`); }
   write('index.json', index);
   console.log(`atlante: ${places.length} luoghi ${JSON.stringify(bySys)}, ${cat.meta.missions} modelli di trasporto ${JSON.stringify(cat.meta.coverage)}, ${cat.meta.withReward} con ricompensa fissa, pool ${cat.meta.pools} (fissi ${cat.meta.fixedPools}), ${cat.queue.length} nomi in coda di normalizzazione, ${ships.length} navi con stiva, patch ${patch}`);
 } catch (e) {

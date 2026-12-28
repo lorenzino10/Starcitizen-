@@ -367,6 +367,7 @@ export async function initDestinations(app) {
   return {
     ensure,
     index: () => ix,
+    snapshot: () => snap,
     async openShop(termId) { follow = null; await ensure(); if (!ix) return; app.showTab('dest'); openShop(termId); },
     async runItem(q) { await ensure(); if (!ix) return; app.showTab('dest'); $('di-item').value = q; runItem(); $('di-tool-out').scrollIntoView({ block: 'start', behavior: 'smooth' }); },
     async runSell(q) { await ensure(); if (!ix) return; app.showTab('dest'); $('di-sell').value = q; runSell(); $('di-tool-out').scrollIntoView({ block: 'start', behavior: 'smooth' }); },
