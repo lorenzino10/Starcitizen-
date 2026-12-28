@@ -1,5 +1,9 @@
 # Registro delle modifiche
 
+## 4.9.1-web — raggio traente in plancia
+
+- PLANCIA: nuova pagina 📦 CARICO con ⬅ AVVICINA / ALLONTANA ➡ del raggio traente della nave (tractor_beam_vehicle_decrease/increase_distance, gli unici due comandi del traente che il gioco offre), più area di carico e porte. Lo stato del raggio il gioco non lo manda.
+
 ## 4.9.0-web — saldo sempre salvato, elenco navi in vendita
 
 - Saldo: ogni saldo nuovo che il gioco manda (ponte acceso) entra subito nel portafoglio, senza aspettare il registro del ponte; quando la riga del ponte arriva si aggancia a quella, niente doppioni.

@@ -317,12 +317,15 @@ export function initLive({ $, esc, live, geo, flight }) {
     ['v_set_scan_mode', '🔍 Modalità scansione'], ['v_scanning_trigger_scan', '📡 Scansiona (tiene 1,5 s)', 1500], ['v_inc_scan_focus_level', 'Fuoco scansione +'],
     ['v_dec_scan_focus_level', 'Fuoco scansione −'], ['v_invoke_ping', '📡 Ping (tiene 1,5 s)', 1500], ['v_jettison_volatile_cargo', '⚠ SGANCIA CARICO INSTABILE']];
   const BODYCMD = [['toggleEquipHelmet', '⛑ Casco'], ['toggle_flashlight', '🔦 Torcia'], ['visor_wipe', '🧽 Pulisci visiera'], ['pc_pit_inventory', '🎒 Inventario'], ['mobiglas', '📱 mobiGlas']];
-  const HOLD = Object.fromEntries(MINECMD.filter((x) => x[2]).map(([k, , h]) => [k, h]));
-  const LABEL = Object.fromEntries([...TASTI, ...NAVCMD, ...OLDNAV, ...COMMS, ...ARMICMD, ...MINECMD, ...BODYCMD, ...ASSIST.filter((x) => x[2]).map(([, l, k]) => [k, l]),
+  // CARICO (Ironclad, 28/12): raggio traente della nave. Il gioco offre solo avvicina/allontana (nessun dato sullo stato del raggio).
+  const CARGOCMD = [['tractor_beam_vehicle_decrease_distance', '⬅ AVVICINA', 400], ['tractor_beam_vehicle_increase_distance', 'ALLONTANA ➡', 400]];
+  const CARGOMORE = [['v_atc_loading_area_request', '📦 Chiedi area di carico'], ['v_open_all_doors', '🚪 Apri porte'], ['v_close_all_doors', '🚪 Chiudi porte'], ['v_lock_all_doors', '🔒 Blocca porte']];
+  const HOLD = Object.fromEntries([...MINECMD, ...CARGOCMD].filter((x) => x[2]).map(([k, , h]) => [k, h]));
+  const LABEL = Object.fromEntries([...TASTI, ...CARGOCMD, ...CARGOMORE, ...NAVCMD, ...OLDNAV, ...COMMS, ...ARMICMD, ...MINECMD, ...BODYCMD, ...ASSIST.filter((x) => x[2]).map(([, l, k]) => [k, l]),
     ['v_flightready', 'Accendi tutto'], ['v_power_set_on', 'Tutto acceso'], ['v_power_set_off', 'Tutto spento'],
     ...PWSET.flatMap(([, a, l]) => [[`v_power_set_${a}_on`, `${l} accesi`], [`v_power_set_${a}_off`, `${l} spenti`]])].map(([k, l]) => [k, l]));
   const RISKY = new Set(['v_power_set_off', 'v_power_set_shields_off', 'v_power_set_thrusters_off', 'v_toggle_qdrive_engagement', 'v_ifcs_core_toggle', 'v_jettison_volatile_cargo']);
-  const PAGES = [['nave', '🚀 NAVE'], ['energia', '⚡ ENERGIA'], ['armi', '🛡 ARMI'], ['mining', '⛏ MINING'], ['salute', '❤ SALUTE'], ['comms', '📞 COMUNIC.'], ['tasti', '🎛 ALTRO']];
+  const PAGES = [['nave', '🚀 NAVE'], ['energia', '⚡ ENERGIA'], ['armi', '🛡 ARMI'], ['mining', '⛏ MINING'], ['carico', '📦 CARICO'], ['salute', '❤ SALUTE'], ['comms', '📞 COMUNIC.'], ['tasti', '🎛 ALTRO']];
   const OPER = { nessuna: '—', volo: 'volo', armi: 'armi', torretta: 'torretta', missili: 'missili', scansione: 'scansione', mining: 'mining', quantum: 'quantum', rifornimento: 'rifornimento', salvage: 'salvage' };
   let page = 'nave'; try { page = localStorage.getItem('navcom.live.page') || 'nave'; if (!PAGES.some(([k]) => k === page)) page = 'nave'; } catch { /* */ }
   let azioni = null; let armed = null; let cmdMsg = ''; let allOpen = false;
@@ -392,6 +395,14 @@ export function initLive({ $, esc, live, geo, flight }) {
       <div class="lv-cmds lv-cmdgrid lv-big">${MINECMD.map(([k, l]) => b(k, l)).join('') || '<span class="dim">Il gioco non offre comandi di mining adesso: siediti al posto del laser.</span>'}</div>
       <p class="dim">Massa, instabilità, resistenza e composizione della roccia, e la potenza del laser, il gioco non le manda fuori: restano sullo schermo in nave. Dove trovare i minerali: <button class="small" data-goto="mining">⛏ scheda MINING</button></p>`;
   }
+  function pageCarico(nave, b) {
+    const tr = CARGOCMD.map(([k, l]) => b(k, l)).join('');
+    return `<h4>RAGGIO TRAENTE DELLA NAVE</h4>
+      <div class="lv-cmds lv-cmdgrid lv-big lv-two-btn">${tr || '<span class="dim">Il gioco non offre il raggio traente adesso: siediti al posto del raggio (sulla Ironclad, la postazione del traente) e accendilo in gioco.</span>'}</div>
+      <p class="dim">Ogni tocco sposta un po' la cassa agganciata. Accendere il raggio, agganciare e sganciare si fa in gioco: il gioco non manda fuori né lo stato del raggio né cosa tieni agganciato.</p>
+      <div class="lv-cmds lv-cmdgrid">${CARGOMORE.map(([k, l]) => b(k, l)).join('')}</div>
+      <p class="dim">Porte ${nave?.porte ? `${nave.porte.aperte ? 'aperte' : 'chiuse'}${nave.porte.bloccate ? ', bloccate' : ''}` : '—'}.</p>`;
+  }
   function pageSalute(io, b) {
     const vt = io?.vitali; const am = io?.ambiente;
     if (!vt) return '<p class="dim">Il gioco non manda ancora i dati del personaggio.</p>';
@@ -425,6 +436,7 @@ export function initLive({ $, esc, live, geo, flight }) {
     const tabs = PAGES.map(([k, l]) => `<button class="small${page === k ? ' on' : ''}" data-page="${k}" aria-pressed="${page === k}">${l}</button>`).join('');
     const needShip = '<p class="dim">Siediti ai comandi di una nave per questa pagina.</p>';
     const body = page === 'salute' ? pageSalute(io, b) : page === 'mining' ? pageMining(io, nave, b) : !nave ? needShip
+      : page === 'carico' ? pageCarico(nave, b)
       : page === 'energia' ? pageEnergia(nave, b) : page === 'armi' ? pageArmi(nave, b) : page === 'comms'
         ? `<div class="lv-cmds lv-cmdgrid lv-big">${COMMS.map(([k, l]) => b(k, l)).join('') || '<span class="dim">Il gioco non offre comandi di comunicazione adesso.</span>'}</div>
           <p class="dim">Chiamate in arrivo e risposte il gioco non le manda fuori.</p>`
