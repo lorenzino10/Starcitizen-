@@ -1,6 +1,6 @@
 # Registro delle modifiche
 
-## 4.9.1-web — ESPLORA, IL POSTO (storia e riassunto del luogo)
+## 4.9.2-web — ESPLORA, IL POSTO (storia e riassunto del luogo)
 - **📖 IL POSTO** in cima alla scheda di ESPLORA: un riassunto in italiano scritto solo con i dati presenti
   (cos'è e dove sta, giorno/notte e ora locale o durata del giorno, temperatura, aria, paesaggi, giurisdizione,
   armistizio, servizi) e la **storia** del luogo: la descrizione ufficiale nei file di gioco (CIG, in inglese),
@@ -8,6 +8,10 @@
   minerali, cose da raccogliere e creature.
 - **Meteo**: resta N.D. con il motivo spiegato. Il gioco genera tempeste, nebbia e vento sul momento e nessuna
   fonte pubblica dati per luogo; la Wiki starcitizen.tools vieta la lettura automatica (robots.txt).
+
+## 4.9.1-web — raggio traente in plancia
+
+- PLANCIA: nuova pagina 📦 CARICO con ⬅ AVVICINA / ALLONTANA ➡ del raggio traente della nave (tractor_beam_vehicle_decrease/increase_distance, gli unici due comandi del traente che il gioco offre), più area di carico e porte. Lo stato del raggio il gioco non lo manda.
 
 ## 4.9.0-web — saldo sempre salvato, elenco navi in vendita
 
