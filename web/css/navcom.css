@@ -1092,7 +1092,7 @@ body.lv-cockpit { background: #050b09; }
 .lv-page .lv-bx + .lv-bx { margin-top: 10px; }
 #tab-live .lv-cmdmsg { margin: 10px 2px; }
 /* tasti delle pagine: sempre in fondo, fissi */
-#tab-live .lv-pages { position: sticky; bottom: 0; z-index: 3; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 10px -2px 0; padding: 10px 2px; background: linear-gradient(transparent, #050b09 18%); }
+#tab-live .lv-pages { position: sticky; bottom: 0; z-index: 3; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; margin: 10px -2px 0; padding: 10px 2px; background: linear-gradient(transparent, #050b09 18%); }
 #tab-live .lv-pages button { min-height: 50px; font-size: .76rem; padding: 4px; }
 @container (min-width: 1250px) {
   .lv-pg-nave { grid-template-columns: 1.15fr 1fr 1fr 300px; grid-template-areas: "nx nx nx cmd" "vel quo qt cmd" "fuel fuel as cmd"; }
