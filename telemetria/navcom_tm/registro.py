@@ -3,7 +3,8 @@
  - luoghi visitati (ogni volta che cambia il luogo piu' interno);
  - saldo aUEC quando cambia;
  - SCATOLA NERA: gli ultimi 2 minuti (2 campioni al secondo) quando muori, finisci a terra o la nave crolla;
- - PARCHEGGI: dove hai lasciato ogni nave (quando scendi, chiudi il gioco a bordo o la nave crolla).
+ - PARCHEGGI: dove hai lasciato ogni nave (quando scendi, chiudi il gioco a bordo o la nave crolla);
+ - PERICOLI: le zone pericolose che segni nel PIANO DI VOLO (rotte, posti, punti dove ti hanno fermato).
 Niente esce dal PC. I tempi sono quelli dell'orologio del PC (ms)."""
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ CREATE TABLE IF NOT EXISTS scatole (id INTEGER PRIMARY KEY, t_ms INTEGER, motivo
 CREATE TABLE IF NOT EXISTS sessioni (id INTEGER PRIMARY KEY, inizio_ms INTEGER, fine_ms INTEGER, saldo_inizio INTEGER, saldo_fine INTEGER);
 CREATE TABLE IF NOT EXISTS parcheggi (id INTEGER PRIMARY KEY, t_ms INTEGER, nave TEXT, classe TEXT, costruttore TEXT, tipo TEXT,
   luogo_id TEXT, luogo_nome TEXT, catena TEXT, stato TEXT, fonte TEXT, nota TEXT, tolta INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS pericoli (id TEXT PRIMARY KEY, t_ms INTEGER, dati TEXT, tolta INTEGER DEFAULT 0);
 """
 PAUSA_SESSIONE_MS = 10 * 60_000   # piu' di 10 minuti senza frame in gioco = sessione nuova
 SCATOLA_MS = 120_000             # la scatola nera tiene gli ultimi 2 minuti
@@ -319,6 +321,37 @@ class Registro:
                                  "tipo": b.get("tipo"), "luogo_id": dove.get("id"), "luogo_nome": dove.get("nome"),
                                  "catena": " › ".join(x["nome"] for x in b.get("luogo") or []) or None, "stato": "a bordo", "fonte": "gioco", "nota": None, "tolta": 0})
             return righe
+
+    # ------------------------------------------------------------------ pericoli
+    def pericolo(self, dati, ora_ms):
+        """Dal PIANO DI VOLO: salva una zona pericolosa (anche "tolta"). Vince la versione piu' recente.
+        La zona e' un oggetto JSON del browser (id, kind, ...): qui si controlla solo forma e misura."""
+        z = dati.get("zona") if isinstance(dati, dict) else None
+        if not isinstance(z, dict):
+            return None
+        ident = str(z.get("id") or "").strip()[:60]
+        if not ident or z.get("kind") not in ("rotta", "posto", "punto"):
+            return None
+        try:
+            t = min(int(z.get("t_ms") or ora_ms), ora_ms)
+        except (TypeError, ValueError):
+            t = ora_ms
+        testo = json.dumps({**z, "id": ident, "t_ms": t}, ensure_ascii=False)
+        if len(testo) > 4000:
+            return None
+        with self._lock:
+            prima = self._db.execute("SELECT t_ms FROM pericoli WHERE id=?", (ident,)).fetchone()
+            if not prima or prima[0] <= t:
+                self._db.execute("INSERT OR REPLACE INTO pericoli (id, t_ms, dati, tolta) VALUES (?,?,?,?)", (ident, t, testo, 1 if z.get("tolta") else 0))
+                self._db.commit()
+            r = self._db.execute("SELECT dati FROM pericoli WHERE id=?", (ident,)).fetchone()
+        return json.loads(r[0])
+
+    def pericoli(self, n=2000):
+        """Tutte le zone, anche quelle tolte (servono agli altri schermi per toglierle)."""
+        with self._lock:
+            righe = self._db.execute("SELECT dati FROM pericoli ORDER BY t_ms DESC LIMIT ?", (n,)).fetchall()
+        return [json.loads(r[0]) for r in righe]
 
     # ------------------------------------------------------------------ uscita
     def salti(self, n=200):

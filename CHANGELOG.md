@@ -1,6 +1,6 @@
 # Registro delle modifiche
 
-## 4.10.0-web — 📍 GUIDA: guidami alla nave e ai portoni
+## 4.11.0-web — 📍 GUIDA: guidami alla nave e ai portoni
 
 - Nuova scheda **📍 GUIDA** nel menu principale.
 - **Automatico col ponte:** scrivi `/showlocation` nella chat del gioco e la posizione arriva da sola. Il ponte guarda gli appunti del PC una volta al secondo e tiene solo le righe `Coordinates: x:… y:… z:…`: il resto che copi non viene salvato né mandato. Senza ponte la incolli tu.
@@ -11,6 +11,27 @@
 - **PORTONI:** per ogni stazione due tasti grandi, PORTONE A e PORTONE B, ognuno con due punti (FUORI a circa 500 m e SOGLIA). Prima ti porta a FUORI, poi dritto alla soglia. Ti avvisa se il portone è dall'altra parte della stazione. **⏳ ASPETTO L'ATC** ti manda in un punto vicino a tutti e due i portoni.
 - Il frame di Pyro (ruotato di 85,23° fra le fonti) viene scelto da solo dal primo punto a terra e poi ricordato.
 - Ponte: `posizione` nel flusso, `GET/POST /api/guida` (file telemetria/dati/guida.json, così PC e telefono vedono gli stessi punti).
+
+## 4.10.0-web — ⚠ ZONE PERICOLOSE nel PIANO DI VOLO
+
+- Nuovo riquadro **⚠ ZONE PERICOLOSE** sotto i contratti: segni dove ti hanno fermato. Tre modi: **su una rotta** (da → a, vale nei due versi), **in un posto** (stazione, base), **coordinate** (incolli /showlocation e scegli il raggio: 10.000 km, 100.000 km, 1 milione di km).
+- Cosa è successo: interdizione, pirati, agguato al posto, altro; data, SCU persi e una nota. **＋1 ANCORA** se ti fermano ancora lì.
+- Sulla tappa in corso c'è il tasto **⚠ MI HANNO FERMATO**: apre il modulo già compilato con la tratta che stai facendo (partenza → tappa).
+- Il piano di volo ti avvisa con un riquadro rosso sulla tappa e una riga in cima: stessa rotta (anche al contrario), un bel pezzo della stessa strada, fermata o partenza da un posto segnato, passaggio vicino alle coordinate. I tratti fino ai gateway contano, il salto no.
+- Conosce solo i pericoli che segni tu: niente server, niente condivisione. Col ponte acceso le zone passano nel registro del PC (`/api/pericoli`, `POST /api/pericolo`) e si vedono uguali su PC, tablet e telefono; a ponte spento restano in quel browser e passano appena si collega.
+
+## 4.9.2-web — ESPLORA, IL POSTO (storia e riassunto del luogo)
+- **📖 IL POSTO** in cima alla scheda di ESPLORA: un riassunto in italiano scritto solo con i dati presenti
+  (cos'è e dove sta, giorno/notte e ora locale o durata del giorno, temperatura, aria, paesaggi, giurisdizione,
+  armistizio, servizi) e la **storia** del luogo: la descrizione ufficiale nei file di gioco (CIG, in inglese),
+  presente per 1.152 luoghi. Gli elenchi "Potential … Mineables/Harvestables/Creatures" sono separati in
+  minerali, cose da raccogliere e creature.
+- **Meteo**: resta N.D. con il motivo spiegato. Il gioco genera tempeste, nebbia e vento sul momento e nessuna
+  fonte pubblica dati per luogo; la Wiki starcitizen.tools vieta la lettura automatica (robots.txt).
+
+## 4.9.1-web — raggio traente in plancia
+
+- PLANCIA: nuova pagina 📦 CARICO con ⬅ AVVICINA / ALLONTANA ➡ del raggio traente della nave (tractor_beam_vehicle_decrease/increase_distance, gli unici due comandi del traente che il gioco offre), più area di carico e porte. Lo stato del raggio il gioco non lo manda.
 
 ## 4.9.0-web — saldo sempre salvato, elenco navi in vendita
 

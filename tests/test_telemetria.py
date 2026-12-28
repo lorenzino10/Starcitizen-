@@ -177,6 +177,20 @@ def test_parcheggio_a_mano():
     assert r.parcheggi() == []
 
 
+def test_pericoli_vince_il_piu_recente():
+    r = Registro()
+    z = {"id": "z-1", "kind": "posto", "place": {"id": "p", "name": "Ruin Station"}, "what": "pirati", "t_ms": 2000}
+    assert r.pericolo({"zona": z}, 5000)["what"] == "pirati"
+    assert r.pericolo({"zona": {**z, "what": "altro", "t_ms": 1000}}, 5000)["what"] == "pirati"   # piu' vecchia: ignorata
+    assert r.pericolo({"zona": {**z, "tolta": True, "t_ms": 3000}}, 5000)["tolta"] is True
+    assert r.pericoli()[0]["tolta"] is True          # le tolte restano: gli altri schermi le tolgono
+    assert r.pericolo({"zona": {**z, "t_ms": 99999}}, 5000)["t_ms"] == 5000   # niente orari nel futuro
+    assert r.pericolo({"zona": {"id": "", "kind": "posto"}}, 1) is None
+    assert r.pericolo({"zona": {"id": "x", "kind": "boh"}}, 1) is None
+    assert r.pericolo({"zona": {"id": "x", "kind": "posto", "nota": "a" * 5000}}, 1) is None
+    assert r.pericolo({}, 1) is None
+
+
 def test_ponte_completo_col_simulatore(tmp_path):
     sim, porta_g = avvia(porta=0, passphrase="segreta", copione=Copione(viaggio_s=2, fermo_s=1))
     stato, reg, ferma = Stato(), Registro(str(tmp_path / "r.sqlite3")), threading.Event()
@@ -205,6 +219,11 @@ def test_ponte_completo_col_simulatore(tmp_path):
         req = urllib.request.Request(base + "/api/parcheggio", method="POST", data=json.dumps({"azione": "aggiungi", "nave": "Ursa", "luogo": "Lorville"}).encode(),
                                      headers={"Content-Type": "application/json", "X-NAVCOM": "1"})
         assert json.load(urllib.request.urlopen(req))["riga"]["nave"] == "Ursa"
+        zona = {"id": "z-1", "kind": "rotta", "a": {"id": "a", "name": "Levski"}, "b": {"id": "b", "name": "Nyx I"}, "what": "interdizione", "t_ms": 1000}
+        req = urllib.request.Request(base + "/api/pericolo", method="POST", data=json.dumps({"zona": zona}).encode(),
+                                     headers={"Content-Type": "application/json", "X-NAVCOM": "1"})
+        assert json.load(urllib.request.urlopen(req))["zona"]["b"]["name"] == "Nyx I"
+        assert [z["id"] for z in json.load(urllib.request.urlopen(base + "/api/pericoli"))] == ["z-1"]
     finally:
         ferma.set()
         srv.shutdown()

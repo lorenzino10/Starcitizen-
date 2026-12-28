@@ -688,6 +688,11 @@ body.explore .at-maplegend { display: none; }
 .ex-sec .ex-nd summary { color: var(--dim); font-weight: 400; letter-spacing: 0; font-size: .78em; }
 .ex-head .path { margin-right: 76px; }
 body.fold .ex-head h2, body.fold .ex-head .path { margin-right: 110px; }
+.ex-story { margin: .2em 0 .6em; padding: .6em .75em; background: #0c1b2a; border: 1px solid #24384d; border-left: 3px solid var(--cyan); border-radius: 6px; }
+.ex-story h3 { margin: 0 0 .35em; font-size: .82em; letter-spacing: .12em; color: var(--cyan); }
+.ex-sum { margin: 0 0 .4em; line-height: 1.5; color: #fff; font-size: .95em; }
+.ex-lore summary { cursor: pointer; color: var(--amber); font-size: .85em; }
+.ex-lore p { margin: .35em 0; line-height: 1.5; font-size: .88em; color: #cfe8ff; font-style: italic; }
 
 /* ---------------------------------------------------------------- 4.0 menu semplice */
 .tabs .tg-more, .topbar .adv { display: none; }
@@ -1092,7 +1097,7 @@ body.lv-cockpit { background: #050b09; }
 .lv-page .lv-bx + .lv-bx { margin-top: 10px; }
 #tab-live .lv-cmdmsg { margin: 10px 2px; }
 /* tasti delle pagine: sempre in fondo, fissi */
-#tab-live .lv-pages { position: sticky; bottom: 0; z-index: 3; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 10px -2px 0; padding: 10px 2px; background: linear-gradient(transparent, #050b09 18%); }
+#tab-live .lv-pages { position: sticky; bottom: 0; z-index: 3; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; margin: 10px -2px 0; padding: 10px 2px; background: linear-gradient(transparent, #050b09 18%); }
 #tab-live .lv-pages button { min-height: 50px; font-size: .76rem; padding: 4px; }
 @container (min-width: 1250px) {
   .lv-pg-nave { grid-template-columns: 1.15fr 1fr 1fr 300px; grid-template-areas: "nx nx nx cmd" "vel quo qt cmd" "fuel fuel as cmd"; }
@@ -1215,7 +1220,36 @@ body.lv-t-rsi #tab-live .lv-chip.ok, body.lv-t-rsi #tab-live .lv-op.up { color: 
 .sh-ships .sh-bar input { flex: 1 1 260px; width: auto; margin: 0; }
 @media (max-width: 640px) { .sh-stab td:nth-child(3), .sh-stab th:nth-child(3) { display: none; } }
 
-/* 📍 GUIDA (4.10.0): guidami alla nave e ai portoni */
+/* ⚠ ZONE PERICOLOSE (4.10.0) */
+.fl-dz-h { margin-top: 22px; color: var(--red); }
+.fl-danger .dz-add { background: #2a0d12; color: var(--red); border: 2px solid var(--red); min-height: 56px; font-size: 1rem; letter-spacing: .15em; }
+.dz-card { border: 1px solid #5a1d26; border-left: 4px solid var(--red); border-radius: 6px; padding: 10px 12px; margin: 10px 0; background: #160a10; }
+.dz-h { display: flex; gap: 8px; align-items: baseline; } .dz-h b { color: #fff; font-size: 1.05rem; } .dz-ico { font-size: 1.2rem; }
+.dz-s { color: var(--amber); font-size: .9rem; margin: 4px 0; } .dz-n { color: var(--dim); font-size: .9rem; }
+.dz-act { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+.dz-act button { letter-spacing: .02em; padding: 8px 4px; }
+.dz-act button, .dz-big { min-height: 48px; padding: 8px 14px; font-size: .95rem; }
+.dz-form { border: 2px solid var(--red); border-radius: 8px; padding: 12px; margin: 8px 0 14px; background: #12070c; }
+.dz-form h3 { color: var(--red); margin: 0 0 8px; } .dz-form label { display: block; margin: 8px 0; }
+.dz-form input, .dz-form select, .dz-form textarea { width: 100%; min-height: 44px; font-size: 1rem; box-sizing: border-box; }
+.dz-lab { margin: 12px 0 6px; color: var(--text); font-weight: 700; letter-spacing: .1em; }
+.dz-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.dz-tiles.k3 { grid-template-columns: repeat(3, 1fr); } .dz-tiles.k3 .dz-tile { letter-spacing: 0; padding: 6px 4px; }
+.dz-tile { min-height: 60px; font-size: .95rem; font-weight: 700; letter-spacing: .05em; }
+.dz-tile.on { background: var(--red); color: #1a0306; border-color: var(--red); }
+.dz-f2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; align-items: end; }
+.dz-f2 .primary { margin-top: 8px; min-height: 48px; }
+.dz-sync { font-size: .8rem; }
+.fl-dz { border: 2px solid var(--red); background: #2a0d12; color: #ffd6da; border-radius: 6px; padding: 8px 10px; margin: 0 0 8px; display: grid; gap: 6px; }
+.fl-dz b { color: var(--red); letter-spacing: .08em; }
+.fl-step.dz .fl-num { color: var(--red); } .fl-step.dz .fl-num::after { content: '⚠'; display: block; font-size: 1.1rem; }
+.fl-dz-sum { color: #ffd6da; border-left: 4px solid var(--red); background: #2a0d12; padding: 6px 10px; margin: 6px 0; }
+.fl-firstbtn { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.fl-firstbtn .fl-done { flex: 2 1 260px; margin-top: 12px; }
+.fl-stopped { flex: 1 1 180px; margin-top: 12px; min-height: 48px; background: #2a0d12; color: var(--red); border: 2px solid var(--red); font-weight: 700; letter-spacing: .08em; }
+@media (max-width: 600px) { .dz-f2 { grid-template-columns: 1fr; } }
+
+/* 📍 GUIDA (4.11.0): guidami alla nave e ai portoni */
 .gd-pos h2 { margin: 0 0 6px; }
 .gd-src { margin-bottom: 4px; }
 .gd-big { font-size: 1.35rem; color: var(--amber); }
