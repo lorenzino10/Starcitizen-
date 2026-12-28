@@ -37,8 +37,8 @@ const contracts = [
 ];
 
 test('basi nemiche: regole della missione di attacco, stato e fonti', () => {
-  const { bases } = buildEnemyBases({ starmap: sm, contracts, factions: fac, names: ['Shadowfall', 'Rustville', 'Ruin Station'], community: COMMUNITY });
-  const by = Object.fromEntries(bases.map((b) => [b.name, b]));
+  const { bases, zones } = buildEnemyBases({ starmap: sm, contracts, factions: fac, names: ['Shadowfall', 'Rustville', 'Ruin Station'], community: COMMUNITY });
+  const by = Object.fromEntries([...bases, ...zones].map((b) => [b.name, b]));
   const sf = by.Shadowfall;
   assert.equal(sf.system, 'pyro'); assert.equal(sf.parent, 'Bloom');
   assert.equal(sf.status.id, 'ostile');
@@ -54,7 +54,8 @@ test('basi nemiche: regole della missione di attacco, stato e fonti', () => {
   assert.deepEqual(rv.missions.map((m) => m.id), ['m6']);
   const ruin = by['Ruin Station'];
   assert.equal(ruin.status.id, 'contesa'); assert.equal(ruin.difficulty.src, 'community'); assert.equal(ruin.solo.src, 'community');
-  assert.equal(bases[0].name, 'Ruin Station');
+  assert.deepEqual(zones.map((z) => z.name), ['Ruin Station']);
+  assert.ok(!bases.some((b) => b.name === 'Ruin Station'));
 });
 
 test('basi nemiche: giudizio da solo dalla scala ufficiale 1-7', () => {
@@ -63,4 +64,27 @@ test('basi nemiche: giudizio da solo dalla scala ufficiale 1-7', () => {
   assert.equal(soloVerdict({ skill: 5, mental: 4, risk: 4, know: 4 }).label, 'IMPEGNATIVA');
   assert.equal(soloVerdict({ skill: 3, mental: 3, risk: 3, know: 3 }).label, 'TRANQUILLA');
   assert.equal(soloVerdict({}), null);
+});
+
+test('basi nemiche: lista completa, niente stazioni, basi senza padrone e gemelle', () => {
+  const sm2 = [...sm,
+    { UUID: 'st', Name: 'Gang Station', Type: { Name: 'Manmade' }, ParentUUID: 'bloom', Jurisdiction: { Name: 'Headhunters' } },
+    { UUID: 'f1', Name: 'Farro Data Center I', Type: { Name: 'Outpost' }, ParentUUID: 'bloom' },
+    { UUID: 'f2', Name: 'Farro Data Center II', Type: { Name: 'Outpost' }, ParentUUID: 'bloom' },
+    { UUID: 'cp', Name: 'Cry-Astro', Type: { Name: 'Outpost' }, ParentUUID: 'bloom' },
+  ];
+  const c2 = [...contracts,
+    mis({ id: 'e1', title: 'Combat Support', giver: 'Eckhart Security', d: [5, 4, 5, 4], debug: 'Eckhart_DataFacility_EliminateAll', pools: { MissionLocationBP: at('f1', 'f2') } }),
+    mis({ id: 'b1', title: 'No Fly Zone', giver: 'Headhunters', d: [4, 4, 4, 4], debug: 'Headhunters_BombingRun_Stanton', pools: { MissionLocationBP: at('cp') } }),
+    mis({ id: 'd1', title: 'Defend', giver: 'Eckhart Security', d: [4, 4, 4, 4], debug: 'X_DefendLocation', pools: { MissionLocationBP: at('cp') } }),
+  ];
+  const { bases, zones } = buildEnemyBases({ starmap: sm2, contracts: c2, factions: fac, community: COMMUNITY, systems: { sf: 'pyro', rv: 'pyro', f1: 'pyro', f2: 'pyro' } });
+  const names = bases.map((b) => b.name);
+  assert.ok(!names.includes('Gang Station'));
+  assert.ok(!names.includes('Cry-Astro'), 'bombardare civili o difendere non rende nemica una base');
+  const farro = bases.find((b) => b.name.startsWith('Farro'));
+  assert.equal(farro.name, 'Farro Data Center (2)'); assert.equal(farro.members.length, 2); assert.equal(farro.status.id, 'occupata');
+  assert.ok(names.includes('Shadowfall') && names.includes('Rustville'));
+  assert.equal(zones[0].name, 'Ruin Station');
+  assert.equal(bases.find((b) => b.name === 'Shadowfall').onMap, true);
 });

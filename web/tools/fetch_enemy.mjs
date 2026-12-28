@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { buildEnemyBases } from '../js/enemy/build.js';
-import { COMMUNITY, TRIAL } from '../js/enemy/community.js';
+import { COMMUNITY } from '../js/enemy/community.js';
 import { SOURCE_URL } from '../js/atlas/scunpacked.js';
 
 const outDir = new URL('../data/enemy/', import.meta.url);
@@ -22,7 +22,7 @@ function checkout() {
   const dir = join(tmpdir(), `scunpacked-enemy-${Date.now()}`);
   const git = (...a) => execFileSync('git', a, { stdio: ['ignore', 'inherit', 'inherit'], timeout: 900000 });
   git('clone', '--depth', '1', '--filter=blob:none', '--sparse', `${SOURCE_URL}.git`, dir);
-  git('-C', dir, 'sparse-checkout', 'set', '--no-cone', '/starmap.json', '/contracts/', '/factions/');
+  git('-C', dir, 'sparse-checkout', 'set', '--no-cone', '/starmap.json', '/starmap_positions.json', '/contracts/', '/factions/');
   return dir;
 }
 
@@ -34,11 +34,11 @@ try {
   const starmap = readJson(join(dir, 'starmap.json'));
   const contracts = readdirSync(join(dir, 'contracts')).filter((f) => f.endsWith('.json')).map((f) => readJson(join(dir, 'contracts', f)));
   const factions = readdirSync(join(dir, 'factions')).filter((f) => f.endsWith('.json')).map((f) => ({ file: f, json: readJson(join(dir, 'factions', f)) }));
-  // PROVA: solo le basi scelte (TRIAL). Per l'elenco completo: names: null
-  const out = buildEnemyBases({ starmap, contracts, factions, names: TRIAL, community: COMMUNITY, patch, fetchedAt });
-  out.meta.trial = true;
+  // sistema e presenza sulla mappa dalle stesse posizioni dell'ATLANTE
+  const systems = Object.fromEntries((readJson(join(dir, 'starmap_positions.json')).entities ?? []).map((e) => [e.uuid, e.system]));
+  const out = buildEnemyBases({ starmap, contracts, factions, names: null, community: COMMUNITY, systems, patch, fetchedAt });
   write(out);
-  console.log(`basi nemiche: ${out.bases.length} (${patch ?? 'versione ignota'})`);
+  console.log(`basi nemiche: ${out.bases.length}, zone contese: ${out.zones.length} (${patch ?? 'versione ignota'})`);
 } catch (e) {
   console.error(`scunpacked non disponibile (${e.message}): provo l'ultimo file pubblicato`);
   const r = await fetch(new URL('data/enemy/bases.json', PAGES_URL));

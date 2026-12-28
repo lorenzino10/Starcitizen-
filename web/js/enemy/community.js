@@ -36,5 +36,3 @@ export const COMMUNITY = {
   },
 };
 
-/** Basi della PROVA: poche, scelte per mostrare i tre casi (ostile, dipende da te, zona contesa). */
-export const TRIAL = ['Shadowfall', 'Last Ditch', 'Stonetree', "Scarper's Turn", 'Rustville', 'Ruin Station', 'Checkmate', 'Orbituary'];

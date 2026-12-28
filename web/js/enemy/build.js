@@ -19,7 +19,10 @@
 // e' la fazione che comanda la base.
 import { normName } from '../logistics/model.js';
 
-export const MAX_POOL = 6;
+export const MAX_POOL = 12;
+// missioni che NON sono un attacco alla base (difesa, scorta, caccia alle navi, animali, satelliti) o non rilasciate
+const NOT_ATTACK = /\(NFR\)|defend|escort|shipwave|shipambush|3way|drawout|killship|killanimals|destroysatellite|protect/i;
+const CLEAR_OUT = /eliminat|sabotage|derelict/i;
 const TARGET_POOL_SKIP = /dropoff|pickup|nearby|parent|goto|escort|support|invisible|randomchild|sublocation/i;
 const COMBAT_TYPES = new Set(['Mercenary', 'Bounty Hunter']);
 const PH = /^<=.*=>$|^\[PH\]/;
@@ -119,9 +122,10 @@ function factionOf(files, name) {
  * Stato della base per te: OSTILE (i PNG della fazione sono ostili di serie), DIPENDE (gang neutrale:
  * diventa ostile con reputazione bassa o se attacchi), ZONA CONTESA (community).
  */
-function statusOf(fac, community) {
+function statusOf(fac, community, occupied = false) {
   if (community?.contested) return { id: 'contesa', label: 'ZONA CONTESA', cls: 'bad', why: 'PNG armati che ricompaiono e altri giocatori: si spara sempre', src: 'community' };
   if (fac?.npcReaction === 'Hostile' || fac?.reaction === 'Hostile') return { id: 'ostile', label: 'OSTILE', cls: 'bad', why: fac.reaction === 'Hostile' ? `i PNG di ${fac.name} sono ostili di serie nei file di gioco` : `nei file di gioco i PNG armati di ${fac.name} sono ostili di serie (la loro scala di reputazione parte da neutrale, ma chi trovi alla base ti spara)`, src: 'gioco' };
+  if (!fac && occupied) return { id: 'occupata', label: 'NEMICI IN MISSIONE', cls: 'bad', why: 'nei file nessuna fazione la comanda: i nemici armati ci sono quando una missione ti manda a ripulirla (senza missione quanti PNG trovi non è nei file)', src: 'gioco' };
   if (fac?.type === 'Unlawful') return { id: 'dipende', label: 'DIPENDE DA TE', cls: 'warn', why: `${fac.name} di serie è neutrale: diventa ostile se hai reputazione bassa con loro o se spari per primo`, src: 'gioco' };
   return { id: 'ignoto', label: 'NON NOTO', cls: 'unk', why: 'i file non dicono chi comanda la base', src: null };
 }
@@ -136,16 +140,16 @@ const minAxes = (rows) => Object.fromEntries(Object.keys(AXES).map((k) => [k, ro
  * @param names     basi da includere (nomi della starmap); null = tutte quelle trovate dalla regola
  * @param community overlay della community per nome (community.js)
  */
-export function buildEnemyBases({ starmap, contracts, factions, names = null, community = {}, patch = null, fetchedAt = null }) {
+export function buildEnemyBases({ starmap, contracts, factions, names = null, community = {}, systems = null, patch = null, fetchedAt = null }) {
   const byId = new Map((starmap ?? []).map((x) => [x.UUID, x]));
   const want = names ? new Set(names.map(fkey)) : null;
-  const sys = (x) => { let p = x; for (let i = 0; i < 8 && p; i++) { if (p.Type?.Name === 'SolarSystem' || p.Type?.Name === 'Star') return String(p.Name).replace(/ system$/i, '').trim().toLowerCase(); p = byId.get(p.ParentUUID); } return null; };
+  const sys = (x) => { if (systems?.[x.UUID]) return systems[x.UUID]; let p = x; for (let i = 0; i < 8 && p; i++) { if (p.Type?.Name === 'SolarSystem' || p.Type?.Name === 'Star') return String(p.Name).replace(/ system$/i, '').trim().toLowerCase(); p = byId.get(p.ParentUUID); } return null; };
 
   // missioni che attaccano ogni luogo
   const hits = new Map();
   for (const d of contracts ?? []) {
     if (!COMBAT_TYPES.has(d?.MissionType?.Name)) continue;
-    if (d.NotForRelease || d.WorkInProgress) continue;
+    if (d.NotForRelease || d.WorkInProgress || NOT_ATTACK.test(d.DebugName ?? '')) continue;
     for (const [pk, pool] of Object.entries(d.LocationPools ?? {})) {
       if (TARGET_POOL_SKIP.test(pk)) continue;
       const res = pool?.ResolvedLocations ?? [];
@@ -166,10 +170,15 @@ export function buildEnemyBases({ starmap, contracts, factions, names = null, co
     const fac = factionOf(factions, jur);
     const com = community[name] ?? null;
     const own = fac ? fkey(fac.name) : null;
-    const missions = [...(hits.get(x.UUID)?.values() ?? [])].filter((m) => !own || fkey(m.giver) !== own)
+    const unlawful = fac?.type === 'Unlawful';
+    // bombardare una base senza fuorilegge vuol dire attaccare civili: non la rende nemica
+    const missions = [...(hits.get(x.UUID)?.values() ?? [])].filter((m) => (!own || fkey(m.giver) !== own) && (unlawful || !/bombing/i.test(m.debug ?? '')))
       .sort((a, b) => (Math.max(...Object.values(b.axes).map((v) => v ?? 0)) - Math.max(...Object.values(a.axes).map((v) => v ?? 0))) || a.title.localeCompare(b.title));
-    if (!want && !missions.length && !com) continue;
-    if (!want && fac?.type !== 'Unlawful' && !com) continue;
+    const occupied = !fac && missions.some((m) => CLEAR_OUT.test(m.debug ?? ''));
+    if (!want) {
+      const station = /^manmade/i.test(x.Type?.Name ?? '');
+      if (!com && (station || !(unlawful || occupied))) continue; // le stazioni non sono basi nemiche (tranne le zone contese, a parte)
+    }
     const parent = byId.get(x.ParentUUID);
     const roles = {}; const ships = new Set(); let npcMax = null, npcMin = null;
     for (const m of missions) {
@@ -179,10 +188,10 @@ export function buildEnemyBases({ starmap, contracts, factions, names = null, co
     }
     const objectives = [...new Set(missions.flatMap((m) => OBJECTIVES.filter((o) => o.rx.test(m.title)).map((o) => o.label)))];
     const hi = maxAxes(missions), lo = minAxes(missions);
-    const status = statusOf(fac, com);
+    const status = statusOf(fac, com, occupied);
     const solo = missions.length ? soloVerdict(hi) : com?.solo ?? null;
     bases.push({
-      id: x.UUID, name, system: sys(x), type: x.Type?.Name ?? null, parent: clean(parent?.Name), parentId: parent?.UUID ?? null,
+      id: x.UUID, name, system: sys(x), onMap: systems ? !!systems[x.UUID] : true, type: x.Type?.Name ?? null, parent: clean(parent?.Name), parentId: parent?.UUID ?? null,
       description: clean(x.Description), services: (x.Amenities ?? []).map((a) => (typeof a === 'string' ? a : a?.Name)).filter(Boolean),
       jurisdiction: jur, faction: fac, status,
       difficulty: missions.length ? { src: 'gioco', max: hi, min: lo, top: Math.max(...Object.values(hi).map((v) => v ?? 0)) } : com?.difficulty ? { src: 'community', ...com.difficulty } : null,
@@ -192,7 +201,24 @@ export function buildEnemyBases({ starmap, contracts, factions, names = null, co
       defences: { src: null, text: 'torrette, contraerea e bottino a terra: non nei file di gioco esportati' },
     });
   }
-  const order = { contesa: 0, ostile: 1, dipende: 2, ignoto: 3 };
-  bases.sort((a, b) => (order[a.status.id] - order[b.status.id]) || ((b.solo?.level ?? 0) - (a.solo?.level ?? 0)) || a.name.localeCompare(b.name));
-  return { meta: { source: 'scunpacked-data', patch, fetchedAt, count: bases.length, rule: `missioni Mercenary/Bounty Hunter con la base come obiettivo (gruppi fino a ${MAX_POOL} luoghi), offerte da fazioni diverse da quella che la comanda` }, bases };
+  // basi gemelle (Farro Data Center I…X): stesso corpo, stesse missioni -> una scheda con l'elenco
+  const grouped = []; const groups = new Map();
+  for (const b of bases) {
+    const stem = b.name.replace(/[\s-]+[IVX]+$/, '');
+    const key = stem !== b.name ? `${stem}|${b.parentId}|${b.missions.map((m) => m.id).sort().join(',')}` : null;
+    if (key && groups.has(key)) { groups.get(key).members.push({ id: b.id, name: b.name, onMap: b.onMap }); continue; }
+    if (key) { b.members = [{ id: b.id, name: b.name, onMap: b.onMap }]; b.stem = stem; groups.set(key, b); }
+    grouped.push(b);
+  }
+  const ROM = { I: 1, V: 5, X: 10 }; const rom = (n) => { const m = /([IVX]+)$/.exec(n); if (!m) return 0; let t = 0; const r = m[1]; for (let i = 0; i < r.length; i++) { const v = ROM[r[i]], w = ROM[r[i + 1]] ?? 0; t += v < w ? -v : v; } return t; };
+  for (const b of grouped) if (b.members) b.members.sort((a, c) => rom(a.name) - rom(c.name));
+  for (const b of grouped) if (b.members?.length > 1) b.name = `${b.stem} (${b.members.length})`; else { delete b.members; delete b.stem; }
+  bases.length = 0; bases.push(...grouped);
+  const order = { contesa: 0, ostile: 1, occupata: 2, dipende: 3, ignoto: 4 };
+  const lvl = (b) => b.solo?.level ?? 0;
+  bases.sort((a, b) => (order[a.status.id] - order[b.status.id]) || (lvl(b) - lvl(a)) || a.name.localeCompare(b.name));
+  // le zone contese (dentro stazioni dove si commercia) stanno a parte: non sono basi nemiche
+  const zones = bases.filter((b) => b.status.id === 'contesa');
+  const enemy = bases.filter((b) => b.status.id !== 'contesa');
+  return { meta: { source: 'scunpacked-data', patch, fetchedAt, count: enemy.length, zones: zones.length, rule: `basi a terra (niente stazioni) comandate da fuorilegge, oppure senza padrone ma con missioni per ripulirle; difficoltà dalle missioni Mercenary/Bounty Hunter con la base come obiettivo (gruppi fino a ${MAX_POOL} luoghi), offerte da fazioni diverse da quella che la comanda` }, bases: enemy, zones };
 }

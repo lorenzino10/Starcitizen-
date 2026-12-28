@@ -10,8 +10,9 @@ const SRC = {
   none: { label: 'NON NEI FILE', cls: 'src-n' },
 };
 const FILTERS = [
-  { id: 'all', label: 'TUTTE' }, { id: 'ostile', label: '✖ OSTILI' }, { id: 'contesa', label: '⚔ ZONE CONTESE' }, { id: 'dipende', label: '⚠ DIPENDE DA TE' },
+  { id: 'all', label: 'TUTTE LE BASI' }, { id: 'ostile', label: '✖ OSTILI' }, { id: 'occupata', label: '☠ NEMICI IN MISSIONE' }, { id: 'dipende', label: '⚠ DIPENDE DA TE' }, { id: 'zone', label: '⚔ ZONE CONTESE' },
 ];
+const SYSF = [{ id: 'all', label: 'tutti i sistemi' }, { id: 'stanton', label: 'Stanton' }, { id: 'pyro', label: 'Pyro' }, { id: 'nyx', label: 'Nyx' }];
 const SYS = { stanton: 'Stanton', pyro: 'Pyro', nyx: 'Nyx' };
 const SKULLS = (n) => '☠'.repeat(n) + '·'.repeat(Math.max(0, 5 - n));
 const SERVICE_IT = {
@@ -21,18 +22,22 @@ const SERVICE_IT = {
 };
 
 export function initEnemy({ $, esc, openMap }) {
-  const S = { data: null, err: null, filter: 'all', sel: null, loading: null };
+  const S = { data: null, err: null, filter: 'all', sys: 'all', sel: null, loading: null };
+  const all = () => [...(S.data?.bases ?? []), ...(S.data?.zones ?? [])];
   const tag = (k) => { const s = SRC[k] ?? SRC.none; return `<span class="en-src ${s.cls}">${s.label}</span>`; };
 
   async function load() {
     if (S.data || S.loading) return S.loading;
     S.loading = fetch('data/enemy/bases.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then((d) => { S.data = d; S.sel ??= d.bases[0]?.id ?? null; }).catch((e) => { S.err = e.message; }).finally(() => { S.loading = null; render(); });
+      .then((d) => { S.data = d; d.zones ??= []; S.sel ??= d.bases[0]?.id ?? null; }).catch((e) => { S.err = e.message; }).finally(() => { S.loading = null; render(); });
     return S.loading;
   }
 
-  const list = () => (S.data?.bases ?? []).filter((b) => S.filter === 'all' || b.status.id === S.filter);
-  const where = (b) => [b.parent && b.parent !== SYS[b.system] ? b.parent : null, SYS[b.system] ?? b.system].filter(Boolean).join(' · ');
+  const list = () => (S.filter === 'zone' ? S.data?.zones ?? [] : (S.data?.bases ?? []).filter((b) => S.filter === 'all' || b.status.id === S.filter))
+    .filter((b) => S.sys === 'all' || b.system === S.sys);
+  const where = (b) => [b.parent && b.parent !== SYS[b.system] ? b.parent : null, SYS[b.system] ?? b.system].filter(Boolean).join(' · ') || 'posizione non nei file';
+  const mapBtn = (b, cls, text) => (b.onMap === false ? `<button class="${cls}" disabled title="Questa base non ha coordinate nei file di gioco">🗺 non sulla mappa</button>` : `<button class="${cls} en-map" data-id="${esc(b.id)}">${text}</button>`);
+  const ZONE_NOTE = '<div class="en-zone-note"><b>Non sono basi nemiche.</b> Ruin Station, Checkmate e Orbituary sono stazioni dove commerci normalmente (a Ruin ci scarichi). Dentro hanno una <b>zona contesa</b>: un\'area chiusa da porte e tessere, dove si spara sempre e c\'è il bottino migliore. Fuori da lì valgono le regole della stazione. Per questo stanno qui a parte. <span class="en-src src-c">COMMUNITY</span></div>';
   const diffNum = (b) => (b.difficulty?.src === 'gioco' ? `${b.difficulty.top}<small>/7</small>` : '—');
 
   function card(b) {
@@ -45,7 +50,7 @@ export function initEnemy({ $, esc, openMap }) {
         <div class="en-solo ${s?.cls ?? 'unk'}"><span class="dim">DA SOLO</span><b>${esc(s?.label ?? 'NON NOTO')}</b><span class="en-sk">${s ? SKULLS(s.level) : ''}</span></div>
         <div class="en-npc"><span class="dim">NEMICI</span><b>${b.enemies.npcMax ? `fino a ${b.enemies.npcMax}` : '?'}</b></div>
       </div>
-      <div class="en-act"><button class="primary en-open" data-id="${esc(b.id)}">▸ SCHEDA</button><button class="en-map" data-id="${esc(b.id)}">🗺 MAPPA</button></div>
+      <div class="en-act"><button class="primary en-open" data-id="${esc(b.id)}">▸ SCHEDA</button>${mapBtn(b, '', '🗺 MAPPA')}</div>
     </div>`;
   }
 
@@ -57,7 +62,7 @@ export function initEnemy({ $, esc, openMap }) {
       const v = b.difficulty.max[k], lo = b.difficulty.min[k];
       return `<div class="en-ax"><span>${esc(a.label)}</span><span class="en-bar">${[1, 2, 3, 4, 5, 6, 7].map((i) => `<i class="${i <= (v ?? 0) ? (i >= 6 ? 'r' : i >= 5 ? 'a' : 'g') : ''}"></i>`).join('')}</span><b>${v ?? '?'}</b><small>${esc(a.steps[v] ?? '')}${lo != null && lo !== v ? ` · la più facile: ${lo}` : ''}</small></div>`;
     }).join('');
-    return `<section><h3>DIFFICOLTÀ ${tag('gioco')}</h3><p class="dim">Il gioco dà a ogni missione quattro voti da 1 a 7. Qui c'è il più alto fra le ${b.missions.length} missioni che ti mandano ad attaccare la base.</p>${rows}</section>`;
+    return `<section><h3>DIFFICOLTÀ ${tag('gioco')}</h3><p class="dim">Il gioco dà a ogni missione quattro voti da 1 a 7. Qui c'è il più alto ${b.missions.length === 1 ? 'dell\'unica missione che ti manda' : `fra le ${b.missions.length} missioni che ti mandano`} ad attaccare la base.</p>${rows}</section>`;
   }
 
   function enemiesBox(b) {
@@ -112,7 +117,7 @@ export function initEnemy({ $, esc, openMap }) {
     const f = b.faction;
     return `<div class="en-dh"><h2>☠ ${esc(b.name)}</h2><span class="en-badge ${b.status.cls}">${esc(b.status.label)}</span></div>
       <p class="en-where">${esc(where(b))}</p>
-      <button class="primary en-go en-map" data-id="${esc(b.id)}">🗺 APRI LA MAPPA SU ${esc(b.name.toUpperCase())}</button>
+      ${b.members ? `<p>${b.members.length} basi gemelle, stesse missioni: scegli quale aprire sulla mappa.</p><div class="en-members">${b.members.map((m) => mapBtn(m, 'en-mem', `🗺 ${esc(m.name)}`)).join('')}</div>` : mapBtn(b, 'primary en-go', `🗺 APRI LA MAPPA SU ${esc(b.name.toUpperCase())}`)}
       ${adviceBox(b)}
       <section><h3>CHI C'È ${tag(f || b.jurisdiction ? 'gioco' : 'none')}</h3>
         <p class="en-big">${esc(f?.name ?? b.jurisdiction ?? 'non indicato')}${f?.type === 'Unlawful' ? ' <small class="dim">fuorilegge</small>' : ''}</p>
@@ -128,18 +133,20 @@ export function initEnemy({ $, esc, openMap }) {
     if (S.err && !S.data) { box.innerHTML = `<p class="err">Basi nemiche non caricate: ${esc(S.err)}. Arrivano con il prossimo aggiornamento del sito.</p>`; det.innerHTML = ''; return; }
     if (!S.data) { box.innerHTML = '<p class="hint">Carico le basi…</p>'; return; }
     const m = S.data.meta;
-    meta.innerHTML = `${m.trial ? '<b class="en-trial">PROVA</b> ' : ''}${S.data.bases.length} basi · file di gioco ${esc(m.patch ?? 'versione ignota')}${m.fallback ? ' · <span class="err">dati non aggiornati</span>' : ''}`;
-    $('en-filters').innerHTML = FILTERS.map((f) => `<button class="chip big${S.filter === f.id ? ' on' : ''}" data-f="${f.id}">${f.label}</button>`).join('');
+    meta.innerHTML = `${S.data.bases.length} basi nemiche e ${S.data.zones?.length ?? 0} zone contese · file di gioco ${esc(m.patch ?? 'versione ignota')}${m.fallback ? ' · <span class="err">dati non aggiornati</span>' : ''}`;
+    $('en-filters').innerHTML = FILTERS.map((f) => `<button class="chip big${S.filter === f.id ? ' on' : ''}" data-f="${f.id}">${f.label}</button>`).join('')
+      + '<span class="en-sep"></span>' + SYSF.map((f) => `<button class="chip${S.sys === f.id ? ' on' : ''}" data-s="${f.id}">${f.label}</button>`).join('');
     const L = list();
-    box.innerHTML = L.length ? L.map(card).join('') : '<p class="hint">Nessuna base con questo filtro.</p>';
+    box.innerHTML = (S.filter === 'zone' ? ZONE_NOTE : '') + (L.length ? L.map(card).join('') : '<p class="hint">Nessuna base con questo filtro.</p>');
     if (!L.some((b) => b.id === S.sel)) S.sel = L[0]?.id ?? null;
-    det.innerHTML = detail(S.data.bases.find((b) => b.id === S.sel));
+    det.innerHTML = detail(all().find((b) => b.id === S.sel));
   }
 
   function onClick(ev) {
     const t = ev.target.closest('button, .en-card');
     if (!t) return;
     if (t.dataset.f) { S.filter = t.dataset.f; render(); return; }
+    if (t.dataset.s) { S.sys = t.dataset.s; render(); return; }
     const id = t.dataset.id; if (!id) return;
     if (t.classList.contains('en-map')) { ev.stopPropagation(); openMap(id); return; }
     S.sel = id; render();

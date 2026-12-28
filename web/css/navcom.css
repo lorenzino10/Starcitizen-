@@ -1288,6 +1288,12 @@ body.lv-t-rsi #tab-live .lv-chip.ok, body.lv-t-rsi #tab-live .lv-op.up { color: 
 #gd-msg:empty { display: none; }
 
 /* ☠ BASI NEMICHE (4.12.0) */
+.en-sep { width: 14px; }
+.en-zone-note { background: #120c05; border: 1px solid var(--amber); border-radius: 6px; padding: 8px 12px; line-height: 1.45; }
+.en-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; margin: 6px 0 10px; }
+.en-mem { min-height: 48px; margin: 0; font-weight: 700; }
+.en-card.st-occupata { border-left-color: var(--red); }
+.en button:disabled { opacity: .45; cursor: not-allowed; }
 .en-bar h2 { margin: 0 0 4px; }
 .en-bar .chips { margin-top: 8px; }
 .en-trial { background: var(--amber); color: #120c05; padding: 1px 8px; border-radius: 4px; letter-spacing: .1em; }
