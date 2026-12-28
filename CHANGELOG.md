@@ -1,5 +1,18 @@
 # Registro delle modifiche
 
+## 4.12.0-web — ☠ BASI NEMICHE
+
+- Nuova scheda **☠ BASI NEMICHE** nel menu principale: **28 basi** a terra di Stanton, Pyro e Nyx, tutte quelle che i file di gioco 5.0 permettono di riconoscere.
+  - **✖ OSTILI**: comandate da XenoThreat (Shadowfall, Last Ditch, Stonetree, Scarper's Turn): i loro PNG ti sparano di serie.
+  - **☠ NEMICI IN MISSIONE**: nessuno le comanda, ma ci sono missioni per ripulirle (Farro Data Center, Lazarus Transport Hub, OLP di Daymar e Aberdeen, avamposti abbandonati di Pyro IV e V…). Le basi gemelle stanno in una scheda sola, con un tasto mappa per ognuna.
+  - **⚠ DIPENDE DA TE**: avamposti degli Headhunters, neutrali di serie, ostili con reputazione bassa.
+  - **⚔ ZONE CONTESE** a parte: Ruin Station, Checkmate e Orbituary **non sono basi nemiche** (ci commerci e scarichi); dentro hanno un'area chiusa dove si spara sempre.
+- Niente stazioni nell'elenco delle basi nemiche.
+- Per ogni base: **difficoltà ufficiale** del gioco (4 voti da 1 a 7) presa dalle missioni che ti mandano ad attaccarla, **nemici** per tipo (soldati, assalto ravvicinato, cecchini, tecnici, corazzati pesanti) e navi, **cosa c'è dentro** (bersagli delle missioni, servizi; porte, tessere e bottino delle zone contese dalla community), missioni con grado, tempo e ricompense, **DA SOLO** con un consiglio per le tue navi. Filtro per sistema.
+- Ogni riquadro dice da dove viene il dato: FILE DI GIOCO, COMMUNITY (da verificare), STIMA NAVCOM, NON NEI FILE (torrette e contraerea).
+- **🗺 MAPPA** apre ESPLORA direttamente sulla base (cambia sistema da sola).
+- Dati: `web/tools/fetch_enemy.mjs` (nuovo passo del workflow Pages) scrive `data/enemy/bases.json`.
+
 ## 4.11.0-web — 📍 GUIDA: guidami alla nave e ai portoni
 
 - Nuova scheda **📍 GUIDA** nel menu principale.
