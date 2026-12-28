@@ -1,5 +1,10 @@
 # Registro delle modifiche
 
+## 4.9.0-web — saldo sempre salvato, elenco navi in vendita
+
+- Saldo: ogni saldo nuovo che il gioco manda (ponte acceso) entra subito nel portafoglio, senza aspettare il registro del ponte; quando la riga del ponte arriva si aggancia a quella, niente doppioni.
+- NEGOZIO › **🚀 NAVI E VEICOLI IN VENDITA**: 182 modelli con prezzo aUEC (controllo del 27/12/2026), cosa fanno e dove costano meno; tabella dei 5 rivenditori (tocca una riga per filtrare), filtri navi/terrestri, "posso comprarla" / "mi manca poco" col tuo saldo.
+
 ## 4.8.0-web — 🅿 NAVI: dove sono parcheggiate le navi
 
 - Nuova scheda **🅿 NAVI** nel menu principale: una scheda per nave con il posto dove l'hai lasciata, da quanto, lo stato (parcheggiata, nell'hangar, ferma nello spazio, distrutta da reclamare, gioco chiuso a bordo) e i posti di prima.

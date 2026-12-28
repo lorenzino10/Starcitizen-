@@ -1203,3 +1203,14 @@ body.lv-t-rsi #tab-live .lv-chip.ok, body.lv-t-rsi #tab-live .lv-op.up { color: 
 .nv-add input, .nv-add select, .nv-add button { width: auto; margin: 0; }
 .nv-add input { flex: 1 1 180px; }
 #nv-msg:empty { display: none; }
+
+/* NEGOZIO › NAVI E VEICOLI (4.9.0) */
+.sh-ships summary { cursor: pointer; padding: 2px 0 8px; }
+.sh-dtab, .sh-stab { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.sh-dtab td, .sh-dtab th, .sh-stab td, .sh-stab th { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.sh-dtab tr[data-d] { cursor: pointer; } .sh-dtab tr.on { background: rgba(63, 208, 255, .12); }
+.sh-stab .num { text-align: right; white-space: nowrap; color: var(--amber); font-variant-numeric: tabular-nums; }
+.sh-stab tr.no td { opacity: .6; }
+.sh-ships .sh-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.sh-ships .sh-bar input { flex: 1 1 260px; width: auto; margin: 0; }
+@media (max-width: 640px) { .sh-stab td:nth-child(3), .sh-stab th:nth-child(3) { display: none; } }

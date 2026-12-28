@@ -45,6 +45,7 @@ export function createLive({ base = bridgeBase(), ES = globalThis.EventSource, f
     } catch { return false; }
   }
   const moneySubs = new Set();
+  const balSubs = new Set();
 
   let visite = [];
   async function refreshVisite() {
@@ -78,6 +79,10 @@ export function createLive({ base = bridgeBase(), ES = globalThis.EventSource, f
       if (qtPrev === 'in_viaggio' && q !== 'in_viaggio') setTimeout(refreshSalti, 1500); // salto chiuso: rileggi il registro
       qtPrev = q;
       const bal = p.vista?.io?.saldo;
+      if (bal != null && bal > 0 && bal !== balPrev && p.vista?.gioco === 'in_gioco') {
+        const luogo = p.vista.io?.luogo?.length > 1 ? p.vista.io.luogo.at(-1).nome : null;
+        for (const f of balSubs) { try { f(bal, luogo); } catch (e) { console.error(e); } }
+      }
       if (bal != null && bal !== balPrev) { // il saldo e' cambiato: il ponte ha scritto un movimento, lo rileggo fra poco
         if (balPrev !== undefined) { clearTimeout(moneyTimer); moneyTimer = setTimeout(refreshMoney, 3000); }
         balPrev = bal;
@@ -105,6 +110,8 @@ export function createLive({ base = bridgeBase(), ES = globalThis.EventSource, f
     saldi: () => saldi,
     sessioni: () => sessioni,
     onMoney(fn) { moneySubs.add(fn); return () => moneySubs.delete(fn); },
+    /** Ogni saldo nuovo letto dal gioco (subito, senza aspettare il registro del ponte). */
+    onBalance(fn) { balSubs.add(fn); return () => balSubs.delete(fn); },
     wanted: () => wanted,
     get: () => last,
     salti: () => salti,
