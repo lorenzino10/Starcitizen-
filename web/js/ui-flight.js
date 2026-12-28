@@ -9,6 +9,8 @@ import { DRIVES, SHIPS, driveProfile, stockDriveFor, shipInfo } from './flight/d
 import { initImport } from './ui-import.js';
 import { holdFor, holdStats, boxesOf, boxText } from './flight/cargo.js';
 import { loadWallet, saveWallet, addMoney, fromGame } from './shop/wallet.js';
+import { initDanger } from './ui-danger.js';
+import { zoneTitle, zoneLine } from './flight/danger.js';
 import { matchPlace, calibrate, fuelRate, autonomy, stepTracker, fmtEta } from './live/model.js';
 
 const KINDS = new Set(['station', 'gateway', 'city', 'outpost', 'poi', 'personal']);
@@ -34,6 +36,7 @@ export function initFlight({ $, esc, geo, home, live = null }) {
     return s.length === 1 ? s[0] : null;
   };
   const label = (id) => S.contracts.find((c) => c.id === id)?.label ?? '?';
+  const danger = initDanger({ $, esc, geo, live, resolve: (n, sys) => resolve(n, sys), kinds: KINDS, onChange: () => renderPlan(), systemNow: () => G()?.get(S.start?.id)?.system ?? null });
 
   // ---------------------------------------------------------------- dati dei luoghi
   function fillPlaces() {
@@ -248,6 +251,8 @@ export function initFlight({ $, esc, geo, home, live = null }) {
     $('fl-calc').textContent = `calcolato alle ${fmtClock(t0)}`;
     $('fl-undo').hidden = !S.history.length;
     if (plan.error) { sum.innerHTML = ''; out.innerHTML = `<p class="err">${esc(plan.error)}</p>`; return; }
+    const warns = danger.check(plan.steps, S.start?.id ?? null);
+    const warnAt = warns.map((w, i) => (w.length ? i + 1 : 0)).filter(Boolean);
     const dests = [...new Set(plan.steps.filter((s) => s.unload.length).map((s) => placeName(s.place)))];
     const cap = shipCap ?? Infinity;
     const pct = shipCap ? Math.round((plan.maxHold / shipCap) * 100) : null;
@@ -259,6 +264,7 @@ export function initFlight({ $, esc, geo, home, live = null }) {
         <span><b>${n0(plan.totalScu)}</b> SCU da muovere</span><span>carico max <b>${n0(plan.maxHold)}${shipCap ? `/${n0(shipCap)}` : ''}</b>${pct != null ? ` (${pct}%)` : ''}</span></div>
       ${S.capLimit && shipCap && plan.unloadStops ? `<p class="fl-note">🟥 Scarico automatico: la merce (${n0(plan.totalScu)} SCU) non sta tutta in un giro con soglia ${n0(full)} SCU${full < shipCap ? ` (${S.fullPct}% di ${n0(shipCap)})` : ''}. Il piano ti manda a scaricare <b>${plan.unloadStops} ${plan.unloadStops === 1 ? 'volta' : 'volte'}</b> a metà giro: la tappa è segnata VAI A SCARICARE.</p>` : ''}
       ${!S.capLimit && shipCap && plan.maxHold > shipCap ? `<p class="fl-warn">⚠ A bordo arrivi a ${n0(plan.maxHold)} SCU su una stiva da ${n0(shipCap)}: oltre il limite. Se non ci sta tutto, spunta "scarico automatico" e il piano ti manda a scaricare a metà giro.</p>` : ''}
+      ${warnAt.length ? `<p class="fl-dz-sum">⚠ Il piano passa da <b>${warnAt.length === 1 ? 'una zona pericolosa' : `${warnAt.length} tappe con zone pericolose`}</b> segnate da te: tappa ${warnAt.join(', ')}. Valuta un'altra strada o un punto intermedio.</p>` : ''}
       ${boxNote(plan, active)}
       ${plan.estimated ? '<p class="fl-note">Il gioco mostra solo il totale del contratto: gli SCU di ogni ritiro sono <b>stimati</b> (parti uguali, segno ≈). Quando carichi scrivi quelli veri e premi FATTO: il resto si ricalcola.</p>' : ''}
       ${S.start ? '' : '<p class="fl-note">Scrivi <b>Parto da</b> in alto: senza partenza la prima tappa è solo l\'inizio del giro.</p>'}`;
@@ -279,17 +285,19 @@ export function initFlight({ $, esc, geo, home, live = null }) {
       const fill = shipCap ? Math.min(100, Math.round((s.holdAfter / shipCap) * 100)) : 0;
       const over = shipCap && s.holdAfter > shipCap;
       const why = s.reason ? `<div class="fl-full">🟥 VAI A SCARICARE: a bordo ${n0(s.holdBefore ?? 0)}${shipCap ? `/${n0(shipCap)}` : ''} SCU, ${s.reason === 'full' ? `${(s.holdBefore ?? 0) >= (shipCap ?? Infinity) ? 'stiva piena' : `oltre la soglia di ${n0(plan.full)}`}` : 'il prossimo ritiro non entra'}. Poi si torna a caricare.</div>` : '';
-      return `<div class="fl-step${first ? ' now' : ''}${s.reason ? ' unl' : ''}${first && liveStep === 'arrivato' ? ' arrived' : ''}">
+      const dz = warns[i].length ? `<div class="fl-dz">${warns[i].map((h) => `<div>⚠ <b>ZONA PERICOLOSA</b> · ${esc(zoneTitle(h.zone))} <small>(${esc(h.why)})</small><br><small>${esc(zoneLine(h.zone))}${h.zone.note ? ` · ${esc(h.zone.note)}` : ''}</small></div>`).join('')}</div>` : '';
+      return `<div class="fl-step${first ? ' now' : ''}${s.reason ? ' unl' : ''}${dz ? ' dz' : ''}${first && liveStep === 'arrivato' ? ' arrived' : ''}">
         <div class="fl-num">${i + 1}</div>
-        <div class="fl-body">${why}
+        <div class="fl-body">${why}${dz}
           <div class="fl-dest"><b>${esc(placeName(s.place))}</b> <span class="fl-where">${esc(where(s.place))}</span><span class="fl-leg">${leg}</span></div>
           ${tmm}
           <ul class="fl-ops">${unl}${loads}${bigFirst}</ul>
           <div class="fl-hold${over ? ' over' : ''}"><div class="fl-bar"><i style="width:${fill}%"></i></div><span>a bordo dopo: ${n0(s.holdAfter)}${shipCap ? `/${n0(shipCap)}` : ''} SCU${over ? ' ⚠ oltre la stiva' : ''}</span></div>
           ${first && liveStep === 'arrivato' ? '<p class="fl-arr">📡 Sei arrivato qui. Carica e scarica, poi premi FATTO (se riparti in quantum la segno fatta io).</p>' : ''}
-          ${first ? '<button class="primary fl-done" id="fl-done">✓ FATTO, PROSSIMA TAPPA</button>' : ''}
+          ${first ? '<div class="fl-firstbtn"><button class="primary fl-done" id="fl-done">✓ FATTO, PROSSIMA TAPPA</button><button class="fl-stopped" id="fl-stopped" title="Segna questa tratta come pericolosa">⚠ MI HANNO FERMATO</button></div>' : ''}
         </div></div>`;
     }).join('');
+    $('fl-stopped')?.addEventListener('click', () => danger.markLeg(S.start?.id ?? null, plan.steps[0].place));
     $('fl-done')?.addEventListener('click', () => {
       const step = { ...plan.steps[0], placeName: placeName(plan.steps[0].place) };
       const actual = new Map([...out.querySelectorAll('.fl-real')].map((el) => [el.dataset.k, el.value === '' ? 0 : +el.value]));

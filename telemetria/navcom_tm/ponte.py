@@ -222,7 +222,7 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
 
         def do_POST(self):
             u = urlparse(self.path)
-            if u.path in ("/api/comando", "/api/scatola", "/api/parcheggio"):
+            if u.path in ("/api/comando", "/api/scatola", "/api/parcheggio", "/api/pericolo"):
                 return self._post_api(u.path)
             if u.path != "/accedi" or not accesso:
                 return self._json({"errore": "sconosciuto"}, 404)
@@ -245,7 +245,7 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
                 return self._json({"errore": "non permesso", "messaggio": "Questo telefono non è entrato (o hai cambiato la parola): ricarica la pagina e scrivi la parola."}, 403)
             n = int(self.headers.get("Content-Length") or 0)
             try:
-                dati = json.loads(self.rfile.read(min(n, 2000)) or b"{}")
+                dati = json.loads(self.rfile.read(min(n, 6000)) or b"{}")
             except ValueError:
                 return self._json({"errore": "json"}, 400)
             if percorso == "/api/scatola":
@@ -253,6 +253,9 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
             if percorso == "/api/parcheggio":
                 riga = registro.parcheggio_a_mano(dati, int(time.time() * 1000))
                 return self._json({"riga": riga} if riga else {"errore": "dati non validi"}, 200 if riga else 400)
+            if percorso == "/api/pericolo":
+                zona = registro.pericolo(dati, int(time.time() * 1000))
+                return self._json({"zona": zona} if zona else {"errore": "dati non validi"}, 200 if zona else 400)
             if not comandi:
                 return self._json({"esito": "spento", "messaggio": "Tasti comando spenti: avvia il ponte con 'comandi'."}, 403)
             try:
@@ -302,6 +305,8 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
                     return self._json(registro.json("sessioni", n))
                 if u.path == "/api/parcheggi":
                     return self._json(registro.json("parcheggi", n))
+                if u.path == "/api/pericoli":
+                    return self._json(registro.json("pericoli", n))
                 if u.path == "/api/scatole":
                     return self._json(registro.json("scatole", n))
                 if u.path == "/api/scatola":
