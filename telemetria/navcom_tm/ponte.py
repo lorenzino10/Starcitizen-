@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, urlparse
 import grpc
 
 from . import SCHEMA, VERSIONE, _GEN  # noqa: F401
+from .appunti import Appunti, luogo_da_vista
 from .registro import Registro
 from .vista import Vista
 from sc.game.telemetry.v1 import api_pb2, api_pb2_grpc
@@ -56,6 +57,7 @@ class Stato:
         self.messaggio = "Avvio del ponte…"
         self.ultimo_ms = None
         self.frame_s = 0.0
+        self.appunti = None  # Appunti: ultima /showlocation presa dagli appunti del PC
 
     def aggiorna(self, vista=None, collegamento=None, messaggio=None):
         with self.cond:
@@ -74,7 +76,8 @@ class Stato:
     def pacchetto(self):
         vecchio = self.ultimo_ms is None or time.time() * 1000 - self.ultimo_ms > 3000
         return {"ponte": VERSIONE, "schema": SCHEMA, "collegamento": self.collegamento, "messaggio": self.messaggio,
-                "fresco": not vecchio, "hz": round(self.frame_s, 1), "vista": self.vista}
+                "fresco": not vecchio, "hz": round(self.frame_s, 1), "vista": self.vista,
+                "posizione": self.appunti.pacchetto() if self.appunti else {"attivo": False, "ultima": None}}
 
 
 def lettore(stato: Stato, registro: Registro, indirizzo: str, passphrase: str, ferma: threading.Event):
@@ -184,7 +187,35 @@ class Comandi:
             return {"esito": "errore", "messaggio": e.code().name}
 
 
-def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bool, sito: str | None = SITO, comandi: "Comandi | None" = None):
+GUIDA = os.path.join(DATI, "guida.json")  # punti della GUIDA (navi e portoni), uguali su PC e telefono
+GUIDA_MAX = 300_000
+
+
+def leggi_guida(file=GUIDA):
+    try:
+        with open(file, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def salva_guida(dati, file=GUIDA):
+    """Salva i punti se sono piu' nuovi di quelli sul PC (vince l'ultimo che ha scritto)."""
+    if not isinstance(dati, dict) or not isinstance(dati.get("at"), (int, float)):
+        return {"errore": "dati non validi"}
+    ora = leggi_guida(file)
+    if (ora.get("at") or 0) > dati["at"]:
+        return {"salvato": False, "guida": ora}
+    os.makedirs(os.path.dirname(file), exist_ok=True)
+    tmp = file + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(dati, f, ensure_ascii=False)
+    os.replace(tmp, file)
+    return {"salvato": True}
+
+
+def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bool, sito: str | None = SITO, comandi: "Comandi | None" = None, guida: str = GUIDA):
     class G(BaseHTTPRequestHandler):
         server_version = "NAVCOM-ponte"
 
@@ -222,7 +253,7 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
 
         def do_POST(self):
             u = urlparse(self.path)
-            if u.path in ("/api/comando", "/api/scatola", "/api/parcheggio", "/api/pericolo"):
+            if u.path in ("/api/comando", "/api/scatola", "/api/parcheggio", "/api/pericolo", "/api/guida"):
                 return self._post_api(u.path)
             if u.path != "/accedi" or not accesso:
                 return self._json({"errore": "sconosciuto"}, 404)
@@ -244,10 +275,15 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
                     comandi.scrivi(percorso, "non_permesso", f"da {self.client_address[0]}: telefono senza parola (o parola cambiata)")
                 return self._json({"errore": "non permesso", "messaggio": "Questo telefono non è entrato (o hai cambiato la parola): ricarica la pagina e scrivi la parola."}, 403)
             n = int(self.headers.get("Content-Length") or 0)
+            limite = GUIDA_MAX if percorso == "/api/guida" else 6000
+            if n > limite:
+                return self._json({"errore": "troppo grande"}, 413)
             try:
-                dati = json.loads(self.rfile.read(min(n, 6000)) or b"{}")
+                dati = json.loads(self.rfile.read(n) or b"{}")
             except ValueError:
                 return self._json({"errore": "json"}, 400)
+            if percorso == "/api/guida":
+                return self._json(salva_guida(dati, guida))
             if percorso == "/api/scatola":
                 return self._json({"salvata": registro.salva_ora(int(time.time() * 1000))})
             if percorso == "/api/parcheggio":
@@ -303,6 +339,8 @@ def gestore(stato: Stato, registro: Registro, accesso: "Accesso | None", web: bo
                     return self._json(registro.json("saldi", n))
                 if u.path == "/api/sessioni":
                     return self._json(registro.json("sessioni", n))
+                if u.path == "/api/guida":
+                    return self._json(leggi_guida(guida))
                 if u.path == "/api/parcheggi":
                     return self._json(registro.json("parcheggi", n))
                 if u.path == "/api/pericoli":
@@ -569,6 +607,9 @@ def main(argv=None):
 
     stato, registro, ferma = Stato(), Registro(db), threading.Event()
     threading.Thread(target=lettore, args=(stato, registro, indirizzo, pp, ferma), daemon=True).start()
+    stato.appunti = Appunti(luogo=lambda: luogo_da_vista(stato))
+    if stato.appunti.attivo:
+        threading.Thread(target=stato.appunti.gira, args=(ferma,), daemon=True).start()
     host = "0.0.0.0" if a.lan else "127.0.0.1"
     srv = ThreadingHTTPServer((host, a.porta), gestore(stato, registro, accesso, web=True, sito=a.sito or None,
                                                          comandi=Comandi(indirizzo, pp) if a.comandi else None))
@@ -579,6 +620,8 @@ def main(argv=None):
     if a.lan:
         print(f" NAVCOM sul telefono:  http://{ip_lan() or 'IP-DEL-PC'}:{a.porta}/   (solo Wi-Fi di casa)")
         print(f" Parola per il telefono: {accesso.parola()}   (la cambi in {PAROLA})")
+    if stato.appunti.attivo:
+        print(" GUIDA: scrivi /showlocation nella chat del gioco, NAVCOM prende la posizione dagli appunti da solo.")
     print(" Per chiudere: chiudi questa finestra o premi Ctrl+C.\n")
     if not a.no_browser:
         import webbrowser
