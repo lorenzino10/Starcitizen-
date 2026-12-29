@@ -1,0 +1,40 @@
+// NAVCOM P50: app Android solo per il tablet TECLAST P50 di Lorenzo.
+// Dentro c'e' tutto il sito NAVCOM (assets/site, copiato dal workflow), servito da un piccolo
+// server interno su http://127.0.0.1:8766; /api e /accedi vanno al ponte sul PC quando e' acceso.
+plugins { id 'com.android.application' }
+
+def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as Integer
+def webVersion = (System.getenv('NAVCOM_VERSION') ?: '0.0.0')
+
+android {
+    namespace 'net.navcom.p50'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'net.navcom.p50'
+        minSdk 26
+        targetSdk 35
+        versionCode runNumber
+        versionName "${webVersion}-app.${runNumber}"
+    }
+    signingConfigs {
+        // chiave fissa nel repo: serve solo a installare gli aggiornamenti sopra la versione vecchia
+        p50 {
+            storeFile file('../firma/navcom-p50.jks')
+            storePassword 'navcom-p50'
+            keyAlias 'navcom'
+            keyPassword 'navcom-p50'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.p50
+        }
+        debug { signingConfig signingConfigs.p50 }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    androidResources { noCompress += ['json', 'csv', 'js', 'html', 'css'] }
+}

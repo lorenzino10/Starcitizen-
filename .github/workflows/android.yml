@@ -1,0 +1,99 @@
+name: App NAVCOM P50 (Android)
+
+# Costruisce l'APK per il tablet TECLAST P50: dentro c'e' tutto il sito NAVCOM con i dati dell'ultima
+# pubblicazione su Pages (snapshot posizioni, atlante, missioni, basi...). Il risultato va in una Release
+# del repository (file .apk da scaricare e installare a mano).
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["android/**", "web/**", ".github/workflows/android.yml"]
+  workflow_run:
+    workflows: ["Pubblica NAVCOM web"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ultima pubblicazione del sito (per i dati)
+        id: pages
+        run: |
+          RUN=$(gh run list -R "$GITHUB_REPOSITORY" -w pages.yml -s success -b main -L 1 --json databaseId -q '.[0].databaseId')
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+          echo "Dati dal run Pages $RUN"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          run-id: ${{ steps.pages.outputs.run }}
+          github-token: ${{ github.token }}
+          path: _pages
+
+      - name: Sito dentro l'app
+        run: |
+          SITE=android/app/src/main/assets/site
+          rm -rf "$SITE" && mkdir -p "$SITE"
+          tar -xf _pages/artifact.tar -C "$SITE"
+          # codice della pagina da questo commit (i dati restano quelli pubblicati)
+          cp -r web/index.html web/sw.js web/css web/js web/vendor web/hercules "$SITE"/
+          test -s "$SITE/index.html"
+          test -s "$SITE/vendor/plotly-2.35.2.min.js"
+          for f in data/bodies.csv data/atlas/geo.json data/destinations/dest.json data/enemy/bases.json; do
+            if [ -s "$SITE/$f" ]; then echo "ok $f"; else echo "::warning::manca $f nei dati pubblicati"; fi
+          done
+          du -sh "$SITE"
+          V=$(grep -oE "const VERSION = '[0-9.]+" web/js/app.js | grep -oE "[0-9.]+$")
+          echo "NAVCOM_VERSION=$V" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Costruisci l'APK
+        run: |
+          set -o pipefail
+          gradle -p android --no-daemon assembleRelease 2>&1 | tee build.log
+          APK="NAVCOM-P50-${NAVCOM_VERSION}-app.${GITHUB_RUN_NUMBER}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
+          echo "APK=$APK" >> "$GITHUB_ENV"
+          ls -la "$APK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: navcom-p50-apk
+          path: ${{ env.APK }}
+
+      - name: Release con l'APK
+        run: |
+          TAG="p50-app-${GITHUB_RUN_NUMBER}"
+          PRE=""; [ "$GITHUB_REF_NAME" = "main" ] || PRE="--prerelease"
+          gh release create "$TAG" "$APK" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" $PRE \
+            --title "NAVCOM P50 ${NAVCOM_VERSION} (app ${GITHUB_RUN_NUMBER})" \
+            --notes "APK per il tablet TECLAST P50. Ramo ${GITHUB_REF_NAME}, commit ${GITHUB_SHA::7}. Dati dal sito pubblicato (run ${{ steps.pages.outputs.run }})."
+
+      - name: Registro dell'errore
+        if: failure()
+        run: |
+          [ -f build.log ] || echo "build non partita" > build.log
+          gh release create "p50-errore-${GITHUB_RUN_NUMBER}" build.log -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "NAVCOM P50: build fallita ${GITHUB_RUN_NUMBER}" --notes "Registro della build fallita." || true

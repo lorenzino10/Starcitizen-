@@ -1,5 +1,12 @@
 # Registro delle modifiche
 
+## App NAVCOM P50 (Android) — app.1
+
+- Nuova app per il tablet **TECLAST P50** (`android/`): tutto NAVCOM dentro l'APK con i dati dell'ultima pubblicazione, funziona anche a PC spento.
+- Con il PC acceso sullo stesso Wi-Fi trova da sola il ponte (porta 8765) e porta dati dal vivo, plancia e tasti; la prima volta chiede la parola.
+- Voce degli allarmi con la sintesi vocale del tablet, backup in `Download/NAVCOM`, incolla dagli appunti, link esterni nel browser.
+- Costruita da GitHub Actions (`android.yml`), l'APK sta nelle Release del repository.
+
 ## 4.12.0-web — ☠ BASI NEMICHE
 
 - Nuova scheda **☠ BASI NEMICHE** nel menu principale: **28 basi** a terra di Stanton, Pyro e Nyx, tutte quelle che i file di gioco 5.0 permettono di riconoscere.
