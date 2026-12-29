@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- icona originale: bussola/mirino NAVCOM in verde Liberator -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#35e6b4" android:strokeWidth="3" android:fillColor="#00000000"
+        android:pathData="M54,26a28,28 0,1 1,0 56a28,28 0,1 1,0 -56z" />
+    <path android:strokeColor="#35e6b4" android:strokeWidth="2" android:fillColor="#00000000"
+        android:pathData="M54,18L54,30M54,78L54,90M18,54L30,54M78,54L90,54" />
+    <path android:fillColor="#35e6b4" android:pathData="M54,36L60,54L54,50L48,54Z" />
+    <path android:fillColor="#f2a83a" android:pathData="M54,72L48,54L54,58L60,54Z" />
+</vector>
